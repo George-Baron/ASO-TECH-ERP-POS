@@ -1,9 +1,6 @@
 // Supabase connection details.
-// Put YOUR project's Project URL and anon public key between the quotes
-// (Supabase dashboard -> Project Settings -> API).
-// While both are empty the app runs in single-device mode (data stays in this browser only).
 // The anon key is meant to be public. NEVER put the service_role key here.
 window.ASO_CONFIG = {
-  url: '',
-  key: ''
+  url: 'https://jwcobsrqdcsyvythlaru.supabase.co',
+  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp3Y29ic3JxZGNzeXZ5dGhsYXJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjg0NTgsImV4cCI6MjExMjcwNDQ1OH0.3f_css39Akgp6eBoGyp0e1qYdBPnrO94SolJ-k2ZeQM'
 };
