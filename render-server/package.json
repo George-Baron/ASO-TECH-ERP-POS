@@ -1,0 +1,10 @@
+{
+  "name": "aso-tech-render-server",
+  "version": "1.0.0",
+  "description": "Background server for ASO-TECH SERVICES: API, webhooks, AI planners and the scheduled engine. The POS never calls this server.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test test/server.test.mjs" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "pg": "^8.13.0" }
+}
