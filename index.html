@@ -2363,7 +2363,7 @@ const devTag=()=>{try{let t=localStorage.getItem('aso-dev');if(!t){t=Math.random
 const mkClient=(persist)=>window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:persist,autoRefreshToken:persist,detectSessionInUrl:false,storageKey:persist?'aso-auth':'aso-tmp-'+Math.random().toString(36).slice(2)}});
 const fail=r=>{if(r.error)throw new Error(r.error.message||String(r.error));return r.data};
 const DB={
- email:u=>String(u).trim().toLowerCase()+'@aso-tech.app',
+ email:u=>String(u).trim().toLowerCase()+'@'+((window.ASO_CONFIG&&window.ASO_CONFIG.emailDomain)||'aso-tech.app'),
  init(){SB=mkClient(true)},
  async setupNeeded(){return !!fail(await SB.rpc('setup_needed'))},
  async session(){const d=fail(await SB.auth.getSession());return d.session},
