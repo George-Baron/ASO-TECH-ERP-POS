@@ -132,7 +132,7 @@ const sumIdx=(get,key,val)=>{let m=null,a=null,n=-1,last='';const f=k=>{const ar
 const _paidIdx=sumIdx(()=>S.payments,p=>p.kind+'|'+p.doc,p=>p.amt),_credIdx=sumIdx(()=>S.returns,r=>r.docKind+'|'+r.docId,r=>r.credit);
 const paid=(k,id)=>_paidIdx(k+'|'+id);
 const credited=(k,id)=>_credIdx(k+'|'+id);
-const bustSums=()=>{_paidIdx.bust();_credIdx.bust()};
+const bustSums=()=>{_paidIdx.bust();_credIdx.bust();bcVer++};
 const invDue=i=>r2(i.total-credited('inv',i.id)-paid('inv',i.id));
 const billDue=b=>r2(b.total-credited('bill',b.id)-paid('bill',b.id));
 const ptBal=c=>S.points.filter(p=>p.cust===c).reduce((a,p)=>a+p.pts,0);
@@ -312,8 +312,8 @@ function fld(f){const v=f.val??'',id='f_'+f.k;
 function openForm(title,fields,onOk,ok){window._ok=()=>{const o={};fields.forEach(f=>{let v=$('#f_'+f.k).value;if(f.type==='number')v=v===''?0:+v;o[f.k]=v});
  try{if(onOk(o)!==false){closeM();save();render()}}catch(e){alert(e.message)}};
  modal(`<h3>${title}</h3><div class="fg">${fields.map(fld).join('')}</div><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_ok()">${ok||'Save'}</button></div>`)}
-const locOpts=(types)=>S.locations.filter(l=>l.branchId===cur()&&(!types||types.includes(l.type))).map(l=>[l.id,l.name]);
-const prodOpts=()=>S.products.map(p=>[p.id,p.sku+' · '+p.name]);
+const locOpts=(types)=>S.locations.filter(l=>l.branchId===cur()&&!l.del&&!CONT.has(l.type)&&(!types||types.includes(l.type))).map(l=>[l.id,l.name]);
+const prodOpts=()=>S.products.filter(p=>!p.del&&!p.arch).map(p=>[p.id,p.sku+' · '+p.name]);
 
 /* ============ dashboard ============ */
 function lineChart(vals,labels){const W=620,H=220,L=48,R=14,T=14,B=28,mx=Math.max(1,...vals)*1.15,x=i=>L+(vals.length===1?0:i*(W-L-R)/(vals.length-1)),y=v=>T+(H-T-B)*(1-v/mx);
@@ -352,15 +352,19 @@ function dash(){const T=tot();let val=0;const low=[];
 
 /* ============ products ============ */
 function prodForm(id){if(!need('prod.edit'))return;const p=getById('products',id)||{sku:'',name:'',barcode:'',category:'',uom:'pcs',cost:0,price:0,tax:S.settings.taxRate,reorder:0};
- openForm(id?'Edit product':'New product',[{k:'sku',label:'SKU',val:p.sku},{k:'name',label:'Name',val:p.name},{k:'barcode',label:'Barcode',val:p.barcode},{k:'category',label:'Category',val:p.category},{k:'uom',label:'Unit',val:p.uom},{k:'cost',label:'Cost',type:'number',val:p.cost},{k:'price',label:'Sale price (excl. tax)',type:'number',val:p.price},{k:'tax',label:'Tax %',type:'number',val:p.tax},{k:'reorder',label:'Reorder level',type:'number',val:p.reorder},{k:'max',label:'Reorder up to (max, 0 = auto)',type:'number',val:p.max||0},{k:'vendor',label:'Preferred vendor (for reorders)',type:'select',opts:[['','none']].concat(S.partners.filter(x=>x.type!=='customer').map(x=>[x.id,x.name])),val:p.vendor||''},{k:'track',label:'Tracking',type:'select',opts:[['none','No lot / serial tracking'],['lot','By lot (batch)'],['serial','By serial number']],val:p.track||'none'},{k:'life',label:'Default shelf life in days (0 = no expiry)',type:'number',val:p.life||0}].concat(xf('product',p)),o=>{
+ openForm(id?'Edit product':'New product',[{k:'sku',label:'SKU',val:p.sku},{k:'name',label:'Name',val:p.name},{k:'barcode',label:'Barcode',val:p.barcode},{k:'xbc',label:'Extra barcodes (code, or code:units for a carton or pack, comma separated)',val:bcText(p)},{k:'brand',label:'Brand',val:p.brand||''},{k:'maker',label:'Manufacturer',val:p.maker||''},{k:'ptype',label:'Product type',type:'select',opts:PTYPES,val:p.ptype||''},{k:'descr',label:'Description',val:p.descr||''},{k:'img',label:'Image link (https://…)',val:p.img||''},{k:'category',label:'Category',type:'select',opts:[['','(none)']].concat([...new Set(catNames().concat(p.category?[p.category]:[]))].map(c=>[c,c])),val:p.category},{k:'sub',label:'Subcategory (must belong to the category)',type:'select',opts:allSubOpts(),val:p.sub||''},{k:'uom',label:'Unit',val:p.uom},{k:'cost',label:'Cost',type:'number',val:p.cost},{k:'price',label:'Sale price (excl. tax)',type:'number',val:p.price},{k:'tax',label:'Tax %',type:'number',val:p.tax},{k:'reorder',label:'Reorder level',type:'number',val:p.reorder},{k:'max',label:'Reorder up to (max, 0 = auto)',type:'number',val:p.max||0},{k:'vendor',label:'Preferred vendor (for reorders)',type:'select',opts:[['','none']].concat(S.partners.filter(x=>x.type!=='customer').map(x=>[x.id,x.name])),val:p.vendor||''},{k:'track',label:'Tracking',type:'select',opts:[['none','No lot / serial tracking'],['lot','By lot (batch)'],['serial','By serial number']],val:p.track||'none'},{k:'life',label:'Default shelf life in days (0 = no expiry)',type:'number',val:p.life||0}].concat(xf('product',p)),o=>{
  if(!o.sku||!o.name)throw new Error('SKU and name are required');if(o.max>0&&o.max<o.reorder)throw new Error('Max must be at least the reorder level');if(o.life<0)throw new Error('Shelf life cannot be negative');
- if(S.products.some(x=>x.sku===o.sku&&x.id!==id))throw new Error('SKU already exists');
+ if(S.products.some(x=>x.sku===o.sku&&x.id!==id))throw new Error('SKU already exists');checkCatSub(o.category,o.sub);let xb=parseBc(o.xbc);if(o.img&&!/^https?:\/\//i.test(o.img))throw new Error('The image link must start with http:// or https://');
+ const packCodes=((p.packs||[]).map(k=>k.barcode).filter(Boolean)),bc=bcCheckProduct(id,[o.barcode].concat(xb.map(x=>x.code),packCodes).filter(Boolean));if(bc.err)throw new Error(bc.err);
+ if(bc.warn.length&&!confirm('The check digit looks wrong for: '+bc.warn.join(', ')+'.\n\nCodes like this may not scan at other shops. Save anyway?'))return false;o.barcodes=xb;delete o.xbc;scanBust();
  const x=xsave('product',p,o);let rec=p;if(id)Object.assign(p,o,{x,u:now()});else{rec={id:nid('PR'),...o,x,u:now()};S.products.push(rec)}fire('product.saved',rec)})}
 let prodLim=200;function moreProds(){prodLim+=500;render()}
-function prodsPage(){const T=tot();const allP=S.products.filter(p=>match(p.sku+p.name+(p.barcode||'')+p.category)),rows=allP.slice(0,prodLim).map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td>${esc(p.category)}</td>${can('v:cost')?`<td>${money(p.cost)}</td>`:''}<td>${money(p.price)}</td><td class="${p.reorder>0&&(T[p.id]||0)<=p.reorder?'low':''}">${T[p.id]||0} ${esc(p.uom)}</td>${xc('product',p)}<td class="ra">${B('prod.edit',`<button class="b2 sm" onclick="prodForm('${p.id}')">Edit</button>`)}</td></tr>`).join('');
- return `<h2>Products</h2><div class="tb">${search('Search SKU, name, barcode')}${B('prod.edit','<button onclick="prodForm()">+ Product</button>')}<button class="b2" onclick="csvProducts()">Export CSV</button>${B('prod.edit','<button class="b2" onclick="labelsForm()">Print labels</button>')}${can('prod.edit')?'<button class="b2" onclick="impOpen(\'products\')">Import wizard</button>':''}${B('prod.edit','<button class="b2" onclick="csvImport()">Import CSV</button>')}</div>
- <div class="tw pn"><table><tr><th>SKU</th><th>Name</th><th>Category</th>${can('v:cost')?'<th>Cost</th>':''}<th>Price</th><th>On hand</th>${xh('product')}<th></th></tr>${rows||'<tr><td colspan="9" class="mu">No products yet.</td></tr>'}</table>${allP.length>prodLim?`<p class="mu" style="padding:8px">Showing ${prodLim} of ${allP.length}. Search to narrow the list, or <a href="#" onclick="moreProds();return false">show 500 more</a>. Export CSV always includes every product.</p>`:''}</div>`}
-function csvProducts(){const T=tot();const rows=[['sku','name','barcode','category','uom',...(can('v:cost')?['cost']:[]),'price','tax','reorder','on_hand'].concat(xfs('product').map(f=>f.label))].concat(S.products.map(p=>[p.sku,p.name,p.barcode,p.category,p.uom,...(can('v:cost')?[p.cost]:[]),p.price,tx(p),p.reorder,T[p.id]||0].concat(xfs('product').map(f=>xcsv(p,f)))));
+function prodsPage(){const T=tot();const allP=prodList(),pg=allP.slice(0,prodLim),ed=can('prod.edit'),nsel=prodSel.size,allOn=pg.length>0&&pg.every(p=>prodSel.has(p.id)),cats=catNames(),cs=ed?1:0,
+ rows=pg.map(p=>`<tr${p.arch?' style="opacity:.6"':''}>${ed?`<td><input type="checkbox" style="width:auto" ${prodSel.has(p.id)?'checked':''} onchange="_psel('${p.id}',this.checked)"></td>`:''}<td>${esc(p.sku)}</td><td>${p.img&&/^https?:/i.test(p.img)?`<img src="${esc(p.img)}" loading="lazy" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:6px">`:''}${esc(p.name)}${p.brand?' <small class="mu">'+esc(p.brand)+'</small>':''}${p.arch?' <span class="tag partial">archived</span>':''}</td><td>${esc(p.category)}${p.sub?' › '+esc(p.sub):''}</td>${can('v:cost')?`<td>${money(p.cost)}</td>`:''}<td>${money(p.price)}</td><td class="${p.reorder>0&&(T[p.id]||0)<=p.reorder?'low':''}">${T[p.id]||0} ${esc(p.uom)}</td>${xc('product',p)}<td class="ra">${B('prod.edit',`<button class="b2 sm" onclick="prodForm('${p.id}')">Edit</button>`)}</td></tr>`).join('');
+ return `<h2>Products</h2><div class="tb">${search('Search SKU, name, barcode, category')}<select onchange="_pc(this.value)" style="max-width:170px"><option value="">All categories</option><option value="\u0000" ${prodCat==='\u0000'?'selected':''}>(no category)</option>${cats.map(c=>`<option ${c===prodCat?'selected':''}>${esc(c)}</option>`).join('')}</select><select onchange="_pv(this.value)" style="max-width:140px"><option value="active" ${prodView==='active'?'selected':''}>Active</option><option value="arch" ${prodView==='arch'?'selected':''}>Archived</option><option value="all" ${prodView==='all'?'selected':''}>All</option></select>${B('prod.edit','<button onclick="prodForm()">+ Product</button>')}${B('prod.edit','<button class="b2" onclick="catMgr()">Categories</button>')}<button class="b2" onclick="csvProducts()">Export CSV</button>${B('prod.edit','<button class="b2" onclick="_bcAudit()">Barcode check</button>')}${B('prod.edit','<button class="b2" onclick="labelsForm()">Print labels</button>')}${can('prod.edit')?'<button class="b2" onclick="impOpen(\'products\')">Import wizard</button>':''}${B('prod.edit','<button class="b2" onclick="csvImport()">Import CSV</button>')}</div>
+ ${nsel?`<div class="pn"><b>${nsel} selected</b> <span class="sp"></span> <button class="sm" onclick="_bEdit()">Edit selected</button> ${prodView==='arch'?'<button class="b2 sm" onclick="_bArch(false)">Restore</button>':'<button class="b2 sm" onclick="_bArch(true)">Archive</button>'} <button class="b2 sm" style="color:var(--er)" onclick="_bDel()">Delete (no transactions only)</button> <button class="b2 sm" onclick="_pselNone()">Clear</button>${nsel<allP.length?` <a href="#" onclick="_pselAll();return false">Select all ${allP.length} matching</a>`:''}</div>`:''}
+ <div class="tw pn"><table><tr>${ed?`<th><input type="checkbox" style="width:auto" ${allOn?'checked':''} onchange="_pselPage(this.checked)" title="Select the rows shown"></th>`:''}<th>SKU</th><th>Name</th><th>Category</th>${can('v:cost')?'<th>Cost</th>':''}<th>Price</th><th>On hand</th>${xh('product')}<th></th></tr>${rows||`<tr><td colspan="${9+cs}" class="mu">No products ${prodView==='arch'?'archived':'found'}.</td></tr>`}</table>${allP.length>prodLim?`<p class="mu" style="padding:8px">Showing ${prodLim} of ${allP.length}. Search to narrow the list, or <a href="#" onclick="moreProds();return false">show 500 more</a>. Export CSV always includes every product.</p>`:''}</div>`}
+function csvProducts(){const T=tot();const rows=[['sku','name','barcode','category','uom',...(can('v:cost')?['cost']:[]),'price','tax','reorder','on_hand'].concat(xfs('product').map(f=>f.label))].concat(S.products.filter(p=>!p.del).map(p=>[p.sku,p.name,p.barcode,p.category,p.uom,...(can('v:cost')?[p.cost]:[]),p.price,tx(p),p.reorder,T[p.id]||0].concat(xfs('product').map(f=>xcsv(p,f)))));
  dl('products.csv',rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')}
 
 
@@ -435,7 +439,7 @@ let dsD='';
 function dsText(d){const sl=S.sales.filter(x=>inS(x)&&x.date===d),sum=a=>r2(a.reduce((t,x)=>t+x,0)),by={};
  sl.forEach(x=>(x.pays||[{m:x.method,amt:x.total}]).forEach(y=>{by[y.m]=r2((by[y.m]||0)+y.amt)}));
  const inP=sum(S.payments.filter(x=>x.kind==='inv'&&x.date===d&&inS(x)).map(x=>x.amt)),outP=sum(S.payments.filter(x=>x.kind==='bill'&&x.date===d&&inS(x)).map(x=>x.amt));
- const ex=S.bills.filter(b=>b.expense&&b.date===d&&inS(b)),T=tot(),low=S.products.filter(p=>p.reorder>0&&(T[p.id]||0)<=p.reorder),soon=addDays(today(),30);
+ const ex=S.bills.filter(b=>b.expense&&b.date===d&&inS(b)),T=tot(),low=S.products.filter(p=>!pHidden(p)&&p.reorder>0&&(T[p.id]||0)<=p.reorder),soon=addDays(today(),30);
  const exp_=lotRowsAll().filter(r=>r.q>0&&r.exp&&r.exp<=soon),ar=sum(S.invoices.filter(inS).map(i=>Math.max(0,invDue(i)))),ap=sum(S.bills.filter(inS).map(b=>Math.max(0,billDue(b)))),tr=S.xfers.filter(x=>x.status==='sent'&&(scope()==='ALL'||x.from===scope()||x.to===scope()));
  return [S.settings.company+' · '+(scope()==='ALL'?'All branches':scope().startsWith('CO:')?'Company: '+((S.companies.find(c=>c.id===scope().slice(3))||{}).name||'?'):brName(scope())),'Daily summary for '+d,'',
   'Sales: '+money(sum(sl.map(x=>x.total)))+' ('+sl.length+' orders)'].concat(Object.entries(by).map(([m,v])=>'   '+(MLAB[m]||m)+': '+money(v)),
@@ -469,8 +473,8 @@ function quotesPage(){const L=S.quotes.filter(inS).sort((a,b)=>b.t-a.t);
  return `<h2>Quotations</h2>${ro()}<div class="tb">${B('do.create','<button onclick="qtNew()">+ Quotation</button>')}${dxRange()}<button class="b2" onclick="exportDocs('quotes')">Export CSV</button>${B('do.create','<button class="b2" onclick="impOpen(\'quotes\')">Import quotations</button>')}</div><div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>Customer</th><th>Valid until</th><th class="ra">Total</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan="7" class="mu">No quotations yet.</td></tr>'}</table></div><p class="mu">Flow: Quotation → customer accepts → Make delivery order → pick, load, deliver and invoice under Deliveries.</p>`}
 function qtNew(){if(!need('do.create'))return;if(!S.products.length)return alert('Add products first.');qtDraft=[];qtHead={cust:'',valid:addDays(today(),14),note:''};qtModal()}
 function qtModal(){const cs=S.partners.filter(x=>x.type!=='vendor'&&x.id!=='P_walkin'),h=qtHead;
- modal(`<h3>New quotation</h3><div class="fg"><label>Customer<select id="qt_c">${cs.map(c=>`<option value="${c.id}" ${c.id===h.cust?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><label>Valid until<input id="qt_v" type="date" value="${h.valid}"></label><label>Notes / terms<input id="qt_n" value="${esc(h.note)}"></label></div>
- <h4>Add a line</h4><div class="fg"><label>Product<select id="qt_p" onchange="$('#qt_pr').value=prod(this.value).price">${S.products.map(p=>`<option value="${p.id}">${esc(p.sku)} · ${esc(p.name)}</option>`).join('')}</select></label><label>Quantity<input id="qt_q" type="number" step="any" value="1"></label><label>Unit price<input id="qt_pr" type="number" step="any" value="${S.products[0].price}"></label><label>Discount %<input id="qt_d" type="number" step="any" value="0"></label></div>
+ modal(`<h3>New quotation</h3><div class="fg"><label>Customer<select id="qt_c" onchange="$('#qt_pr').value=plPrice(prod($('#qt_p').value),+$('#qt_q').value||1,this.value).price">${cs.map(c=>`<option value="${c.id}" ${c.id===h.cust?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><label>Valid until<input id="qt_v" type="date" value="${h.valid}"></label><label>Notes / terms<input id="qt_n" value="${esc(h.note)}"></label></div>
+ <h4>Add a line</h4><div class="fg"><label>Product<select id="qt_p" onchange="$('#qt_pr').value=plPrice(prod(this.value),+$('#qt_q').value||1,$('#qt_c').value).price">${S.products.filter(p=>!pHidden(p)).map(p=>`<option value="${p.id}">${esc(p.sku)} · ${esc(p.name)}</option>`).join('')}</select></label><label>Quantity<input id="qt_q" type="number" step="any" value="1" oninput="$('#qt_pr').value=plPrice(prod($('#qt_p').value),+this.value||1,$('#qt_c').value).price"></label><label>Unit price<input id="qt_pr" type="number" step="any" value="${S.products[0].price}"></label><label>Discount %<input id="qt_d" type="number" step="any" value="0"></label></div>
  <div class="ac"><button class="b2" onclick="qtAdd()">Add line</button></div>
  <div class="tw"><table><tr><th>Product</th><th>Qty</th><th>Price</th><th>Disc %</th><th class="ra">Amount</th><th></th></tr>${qtDraft.map((l,i)=>`<tr><td>${esc(prod(l.p).name)}</td><td>${l.q}</td><td>${money(l.price)}</td><td>${l.d||0}</td><td class="ra">${money(r2(l.q*l.price*(1-(l.d||0)/100)))}</td><td><button class="b2 sm" onclick="qtDraft.splice(${i},1);qtKeep();qtModal()">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="mu">No lines yet.</td></tr>'}</table></div>
  <p>Total incl. tax: <b>${money(qtTot({lines:qtDraft}).total)}</b></p><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="qtSave()">Save quotation</button></div>`,'w')}
@@ -706,7 +710,7 @@ function printDN(id){const d=getById('dos',id);printDoc(docHTML('Delivery Note '
 
 /* ============ POS: discounts + loyalty ============ */
 function calc(){
- const L=cart.map(l=>{const p=prod(l.p),k=l.n?packsOf(p).find(x=>x.n===l.n):null,unit=l.n?(k?k.price:r2(p.price*l.n)):p.price,g=r2(l.q*unit),units=cartUnits(l),a0=r2(g-g*(l.d||0)/100),a=r2(a0-a0*disc/100);return{p:l.p,q:units,price:l.n?unit/l.n:p.price,pk:l.n||0,d:l.d||0,g,tr:tx(p),cost:p.cost,a}});
+ const L=cart.map(l=>{const p=prod(l.p),k=l.n?packsOf(p).find(x=>x.n===l.n):null,units=cartUnits(l),pl=l.n?null:plPrice(p,units,cust),unit=l.n?(k?k.price:r2(p.price*l.n)):pl.price,g=r2(l.q*unit),a0=r2(g-g*(l.d||0)/100),a=r2(a0-a0*disc/100);return{p:l.p,q:units,price:l.n?unit/l.n:pl.price,pr:pl&&pl.rule?pl.rule.id:'',pk:l.n||0,d:l.d||0,g,tr:tx(p),cost:p.cost,a}});
  const sub=r2(L.reduce((s,l)=>s+l.a,0)),isC=cust&&cust!=='P_walkin'&&S.settings.loyOn;
  let rv=0;
  if(isC&&redeem>0){let pts=Math.min(Math.floor(redeem),Math.max(0,ptBal(cust)));const cap=r2(sub*S.settings.loyMax/100);let v=r2(pts*S.settings.loyVal);if(v>cap){pts=Math.floor(cap/S.settings.loyVal);v=r2(pts*S.settings.loyVal)}rv=pts>=S.settings.loyMin?v:0}
@@ -721,7 +725,7 @@ function qty(i,d){cart[i].q+=d;if(cart[i].q<=0)cart.splice(i,1);render()}
 const scanFind=(()=>{let m=null,a=null,l=-1;return v=>{const arr=S.products,hit=x=>(x.barcode||'').toLowerCase()===v||x.sku.toLowerCase()===v;
  if(a!==arr||l!==arr.length){m=new Map();for(let i=0;i<arr.length;i++){const x=arr[i],b=(x.barcode||'').toLowerCase(),k=(x.sku||'').toLowerCase();if(b&&!m.has(b))m.set(b,i);if(k&&!m.has(k))m.set(k,i)}a=arr;l=arr.length}
  const i=m.get(v);if(i!==undefined&&arr[i]&&hit(arr[i]))return arr[i];const f=arr.find(hit);if(f)a=null;return f}})();
-function scanQ(v){v=v.trim().toLowerCase();const p=scanFind(v);if(p){q='';chooseCart(p.id);setTimeout(()=>$('#q')?.focus(),0)}}
+function scanQ(v){v=v.trim().toLowerCase();const h=bcFind(v),p=h&&h.p;if(p&&pHidden(p)){q='';return alert(p.name+' is archived and cannot be sold. Restore it in Products first.')}if(p){q='';if(h.n>1)addCart(p.id,h.n);else chooseCart(p.id);setTimeout(()=>$('#q')?.focus(),0)}}
 function receipt(id){const s=getById('sales',id);const cn=s.custId&&s.custId!=='P_walkin'?pn(s.custId):'';
  modal(`<div id="rc">${brandHead(true)}<p class="mu" style="text-align:center">${esc(br(s.branchId).name)} · ${s.no}<br>${new Date(s.t).toLocaleString()}${s.byName?'<br>Served by '+esc(s.byName):''}${cn?'<br>Customer: '+esc(cn):''}</p><table>${s.lines.map(l=>`<tr><td>${lineName(l)} × ${l.pk?r3(l.q/l.pk):l.q}${l.d?` (−${l.d}%)`:''}</td><td class="ra">${money(l.g??l.q*l.price)}</td></tr>`).join('')}</table><table class="tot">${s.disc?`<tr><td>Discounts</td><td class="ra">−${money(s.disc)}</td></tr>`:''}<tr><td>Tax</td><td class="ra">${money(s.tax)}</td></tr><tr><td>Total</td><td class="ra">${money(s.total)}</td></tr>${(s.pays||[{m:s.method,amt:s.total}]).map(x=>`<tr><td class="mu">Paid by ${(MLAB[x.m]||x.m).toLowerCase()}</td><td class="ra">${money(x.amt)}</td></tr>`).join('')}${s.change?`<tr><td>Change</td><td class="ra">${money(s.change)}</td></tr>`:''}</table>${S.settings.footer?`<p class="mu" style="text-align:center">${esc(S.settings.footer)}</p>`:''}${cn&&S.settings.loyOn?`<p>Points earned: ${s.earned||0}${s.redeemPts?' · redeemed: '+s.redeemPts:''} · balance: ${ptBal(s.custId)}</p>`:''}</div><div class="ac"><button class="b2" onclick="closeM()">Close</button><button class="b2" onclick="waReceipt('${s.id}')">WhatsApp</button><button onclick="printReceipt()">Print</button></div>`)}
 
@@ -1172,7 +1176,7 @@ const lotExp=(p,no)=>{const l=S.lots.find(x=>x.p===p&&x.no===no);return l?l.exp|
 const lotLabel=(p,lot)=>lot?esc(lot)+(lotExp(p,lot)?' · exp '+lotExp(p,lot):''):'';
 const expTag=e=>{const d=daysTo(e);return d<0?'<span class="tag expired">expired</span>':d<=30?'<span class="tag partial">'+d+' days left</span>':''};
 const natCmp=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true});
-function mv(p,loc,qty,type,ref,cost,lot){S.moves.push({id:nid('M'),t:now(),date:today(),branchId:cur(),p,loc,q:+qty,type,ref,cost:cost||0,lot:lot||'',by:U?U.id:''})}
+function mv(p,loc,qty,type,ref,cost,lot){{const L_=getById('locations',loc);if(L_&&CONT.has(L_.type))throw new Error(L_.name+' is a '+L_.type+', not a bin. Choose a bin inside it.')}S.moves.push({id:nid('M'),t:now(),date:today(),branchId:cur(),p,loc,q:+qty,type,ref,cost:cost||0,lot:lot||'',by:U?U.id:''})}
 function lotStock(b){b=b||scope();return memoM('lot',b,()=>{const m={};for(const x of S.moves)if(inSc(x.branchId,b)){const k=x.loc+'|'+x.p+'|'+(x.lot||'');m[k]=(m[k]||0)+x.q}return m})}
 function availList(b,type){const m=lotStock(b),out=[],lm={};S.lots.forEach(l=>lm[l.p+'|'+l.no]=l.exp||'');
  for(const k in m){const q=r3(m[k]);if(q<=0)continue;const [loc,p,lot]=k.split('|');if(type){const L=getById('locations',loc);if(!L||L.type!==type)continue}out.push({loc,p,lot,q,exp:lot?(lm[p+'|'+lot]||''):''})}
@@ -1206,9 +1210,14 @@ function postReceipt(o,plan){const rec=locOf('receiving');if(!rec)throw new Erro
  o.status=o.lines.every(l=>l.rec>=l.q)?'received':'partial';touch(o)}
 function recvForm(id){if(!need('po.receive'))return;const o=getById('po',id);if(!['confirmed','partial'].includes(o.status))return alert('Confirm this order (and get approval if needed) before receiving goods.');
  const lotRow=(l,i)=>{const p=prod(l.p);if(p.track!=='lot'&&p.track!=='serial')return'';const def=p.life>0?addDays(today(),p.life):'';
-  return `<tr><td colspan="4"><div class="fg">${p.track==='lot'?`<label>Lot number<input id="lot${i}"></label>`:`<label>Serial numbers (one per line or comma separated)<textarea id="sn${i}" rows="3" style="width:100%;font:inherit"></textarea></label>`}<label>Expiry date (optional)<input id="exp${i}" type="date" value="${def}"></label></div></td></tr>`};
+  return `<tr><td colspan="6"><div class="fg">${p.track==='lot'?`<label>Lot number<input id="lot${i}"></label>`:`<label>Serial numbers (one per line or comma separated)<textarea id="sn${i}" rows="3" style="width:100%;font:inherit"></textarea></label>`}<label>Expiry date (optional)<input id="exp${i}" type="date" value="${def}"></label></div></td></tr>`};
  window._okRecv=()=>{const plan=[];
-  for(const inp of $$('#rl input.rq')){const i=+inp.dataset.i,l=o.lines[i],n=Math.min(+inp.value||0,l.q-l.rec);if(n<=0)continue;const p=prod(l.p);let parts;
+  const dn=$('#gr_dn').value.trim();if(S.settings.dnRequired&&!dn)return alert('Enter the supplier delivery note number.');
+  const gl=[];let anyIn=false;
+  for(const inp of $$('#rl input.rq')){const i=+inp.dataset.i,l=o.lines[i],rj=+$('#rj'+i).value||0,n=+inp.value||0;if(n<0||rj<0)return alert('Quantities cannot be negative.');if(n+rj<=0)continue;const p=prod(l.p);let parts;
+   if(n>maxRecv(l)+1e-9)return alert(p.name+': you can receive at most '+Math.max(0,maxRecv(l))+' more'+(overTol()?' (ordered '+l.q+' plus '+overTol()+'% tolerance)':' (ordered '+l.q+', already received '+l.rec+')')+'. Change the over-delivery tolerance in Settings if the supplier may over-deliver.');
+   if(rj>0&&!$('#rw'+i).value)return alert('Choose a reason for the rejected '+p.name+'.');anyIn=true;
+   if(n<=0){gl.push({p:l.p,ord:l.q,prev:l.rec,acc:0,rej:rj,why:$('#rw'+i).value,cost:lc(l),lot:''});continue}
    if(p.track==='lot'){const lot=cleanLot($('#lot'+i).value);if(!lot)return alert('Enter a lot number for '+p.name);const exp=$('#exp'+i).value,old=lotExp(l.p,lot);
     if(S.lots.some(z=>z.p===l.p&&z.no===lot)&&exp&&old&&old!==exp)return alert('Lot '+lot+' already exists with expiry '+old+'. Use that date or a new lot number.');
     parts=[{lot,q:n,exp:exp||old}]}
@@ -1217,22 +1226,25 @@ function recvForm(id){if(!need('po.receive'))return;const o=getById('po',id);if(
     const used=sn.find(s=>S.lots.some(z=>z.p===l.p&&z.no===s));if(used)return alert('Serial number '+used+' already exists for '+p.name+'.');
     parts=sn.map(s=>({lot:s,q:1,exp}))}
    else parts=[{lot:'',q:n}];
-   plan.push({l,n,parts})}
+   gl.push({p:l.p,ord:l.q,prev:l.rec,acc:n,rej:rj,why:rj>0?$('#rw'+i).value:'',cost:lc(l),lot:parts.map(x=>x.lot).filter(Boolean).join(', ')});plan.push({l,n,parts})}
+  if(!anyIn)return alert('Enter a received or rejected quantity.');
   try{postReceipt(o,plan)}catch(e){return alert(e.message)}
+  const g=makeGrn(o,gl,{dn,driver:$('#gr_dr').value.trim(),vehicle:$('#gr_vh').value.trim(),note:$('#gr_nt').value.trim()});log('goods received',g.no+' '+o.no+(dn?' DN '+dn:''));
   fire('po.received',o);closeM();save();render()};
- modal(`<h3>Receive ${o.no}</h3><div class="tw"><table id="rl"><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Receive now</th></tr>${o.lines.map((l,i)=>`<tr><td>${esc(prod(l.p).name)}${tracked(l.p)?` <span class="tag">${prod(l.p).track}</span>`:''}</td><td>${l.q}</td><td>${l.rec}</td><td><input class="rq" type="number" step="any" data-i="${i}" value="${l.q-l.rec}" min="0" max="${l.q-l.rec}"></td></tr>${l.q-l.rec>0?lotRow(l,i):''}`).join('')}</table></div><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okRecv()">Post receipt</button></div>`,true)}
+ modal(`<h3>Receive ${o.no}</h3><div class="fg"><label>Supplier delivery note no.${S.settings.dnRequired?' *':''}<input id="gr_dn"></label><label>Driver<input id="gr_dr"></label><label>Vehicle<input id="gr_vh"></label><label>Note<input id="gr_nt"></label></div><div class="tw"><table id="rl"><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Accept now</th><th>Reject</th><th>Reason</th></tr>${o.lines.map((l,i)=>`<tr><td>${esc(prod(l.p).name)}${tracked(l.p)?` <span class="tag">${prod(l.p).track}</span>`:''}</td><td>${l.q}</td><td>${l.rec}</td><td><input class="rq" type="number" step="any" data-i="${i}" value="${Math.max(0,l.q-l.rec)}" min="0" max="${Math.max(0,maxRecv(l))}"></td><td><input id="rj${i}" type="number" step="any" value="0" min="0" style="max-width:80px"></td><td><select id="rw${i}"><option value="">—</option>${REJ_WHY.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></td></tr>${l.q-l.rec>0?lotRow(l,i):''}`).join('')}</table></div><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button class="b2" onclick="_closeShort('${o.id}')">Close short</button><button onclick="_okRecv()">Post receipt</button></div>`,true)}
 
 /* putaway */
 function suggestLoc(p){const pr=prod(p),st=stockIdx(cur());
  const rules=S.putrules.filter(r=>r.active!==false&&r.branchId===cur()&&((r.kind==='product'&&r.ref===p)||(r.kind==='category'&&pr.category&&String(r.ref).toLowerCase()===String(pr.category).toLowerCase()))).sort((a,b)=>(a.kind===b.kind?0:a.kind==='product'?-1:1)||(a.prio||0)-(b.prio||0));
- for(const r of rules)if(!r.cap||(st[r.locId+'|'+p]||0)<r.cap)return r.locId;
- const stor=S.locations.filter(l=>l.branchId===cur()&&l.type==='storage');let best='',bq=0;
+ for(const r of rules)if((!r.cap||(st[r.locId+'|'+p]||0)<r.cap)&&!(getById('locations',r.locId)||{}).del)return r.locId;
+ const lm=locQtyMap(),stor=S.locations.filter(l=>l.branchId===cur()&&l.type==='storage'&&!l.del&&!(l.cap>0&&(lm[l.id]||0)>=l.cap));let best='',bq=0;
  stor.forEach(l=>{const q=st[l.id+'|'+p]||0;if(q>bq){bq=q;best=l.id}});if(best)return best;
  const used=new Set(Object.keys(st).filter(k=>st[k]>0).map(k=>k.split('|')[0])),free=stor.filter(l=>!used.has(l.id)).sort((a,b)=>natCmp(a.name,b.name));
  return free.length?free[0].id:''}
 function postTransfer(p,from,to,qty,lot){if(from===to)throw new Error('Choose different locations');if(!(qty>0))throw new Error('Quantity must be positive');lot=cleanLot(lot);
  const rows=rowsAt(from,p,lot),parts=[];let n=qty;for(const r of rows){if(n<=0)break;const t=r3(Math.min(r.q,n));parts.push({lot:r.lot,q:t});n=r3(n-t)}
  if(n>0)throw new Error('Not enough stock at '+locName(from)+(lot?' for lot '+lot:''));
+ {const room=locRoom(to);if(room<qty)throw new Error(locName(to)+' can hold only '+Math.max(0,room)+' more unit(s) (limit '+getById('locations',to).cap+').')}
  const ref=nextNo('TR');parts.forEach(x=>{mv(p,from,-x.q,'transfer',ref,0,x.lot);mv(p,to,x.q,'transfer',ref,0,x.lot)});return ref}
 function xferForm(p,from,lot){if(!need('stock.move')||!S.products.length)return;const L=locOpts(),to=from&&p?suggestLoc(p):'';
  const q0=from&&p?(rowsAt(from,p,lot||'').reduce((a,x)=>a+x.q,0)||1):1;
@@ -1323,7 +1335,7 @@ function countForm(loc){if(!need('stock.adjust'))return;const L=locOpts();if(!L.
 /* reorder rules / replenishment */
 function reorderRows(){const b=cur(),on={},inc={};for(const x of S.moves)if(x.branchId===b)on[x.p]=(on[x.p]||0)+x.q;
  S.po.filter(o=>o.branchId===b&&poOpen(o)).forEach(o=>o.lines.forEach(l=>inc[l.p]=(inc[l.p]||0)+Math.max(0,l.q-l.rec)));
- return S.products.filter(p=>p.reorder>0).map(p=>{const o=r3(on[p.id]||0),i=r3(inc[p.id]||0),tgt=p.max>0?p.max:p.reorder*2,pos=o+i;return{p,on:o,inc:i,need:pos<=p.reorder?Math.max(0,Math.ceil(tgt-pos)):0}}).filter(r=>r.need>0)}
+ return S.products.filter(p=>!pHidden(p)&&p.reorder>0).map(p=>{const o=r3(on[p.id]||0),i=r3(inc[p.id]||0),tgt=p.max>0?p.max:p.reorder*2,pos=o+i;return{p,on:o,inc:i,need:pos<=p.reorder?Math.max(0,Math.ceil(tgt-pos)):0}}).filter(r=>r.need>0)}
 function postReorder(items){const g={},skip=[];
  items.forEach(x=>{const p=prod(x.p);if(!p.vendor){skip.push(p.name);return}(g[p.vendor]=g[p.vendor]||[]).push({p:x.p,q:x.q,c:vprice(p.vendor,x.p,x.q)??p.cost,d:0,rec:0,billed:0})});
  const made=[];for(const v in g){const rec={id:nid('PO'),no:nextNo('PO'),branchId:cur(),date:today(),t:now(),vendorId:v,x:{},lines:g[v],status:'draft',u:now(),by:U.id};S.po.push(rec);made.push(rec.no);fire('po.created',rec)}
@@ -1385,11 +1397,13 @@ function vrTake(l,q){let n=q;const a=l.recLots||[];for(let i=a.length-1;i>=0&&n>
 let stockLim=200;
 const lastN=(arr,f,n)=>{const o=[];for(let i=arr.length-1;i>=0&&o.length<n*4;i--)if(f(arr[i]))o.push(arr[i]);return o.sort((a,b)=>b.t-a.t).slice(0,n)};
 function stockPage(){if((invTab==='price'&&!can('prod.edit'))||(invTab==='xfer'&&!can('xfer')))invTab='stock';
- const tabs=can('prod.edit')||can('xfer')?`<div class="tabs"><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`:'';
+ const tabs=`<div class="tabs"><button class="${invTab==='dash'?'on':''}" onclick="invTab='dash';q='';render()">Dashboard</button><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('stock.adjust')?`<button class="${invTab==='count'?'on':''}" onclick="invTab='count';q='';render()">Counts</button>`:''}${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`;
+ if(invTab==='dash')return `${tabs}${invDashPage()}`;
  if(invTab==='xfer')return `<h2>Inventory</h2>${ro()}${tabs}${xferPage()}`;
+ if(invTab==='count')return countPage().replace('<h2>Inventory</h2>',`<h2>Inventory</h2>${tabs}`);
  if(invTab==='price')return `<h2>Inventory</h2>${ro()}${tabs}${pricingPage()}`;
  const idx=stockIdx(),T=tot(),by={};
- const allS=S.products.filter(p=>match(p.sku+p.name)),shownS=allS.slice(0,stockLim),want=new Set(shownS.map(p=>p.id));
+ const allS=S.products.filter(p=>!p.del&&match(p.sku+p.name)),shownS=allS.slice(0,stockLim),want=new Set(shownS.map(p=>p.id));
  for(const k in idx){if(!idx[k])continue;const [l,p]=k.split('|');if(!want.has(p))continue;(by[p]=by[p]||[]).push(locName(l)+': '+(+idx[k].toFixed(3)))}
  const rows=shownS.map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}${p.track&&p.track!=='none'?' <span class="tag">'+(p.track==='lot'?'lots':'serials')+'</span>':''}</td><td><b>${+(T[p.id]||0).toFixed(3)}</b> ${esc(p.uom)}</td><td>${can('v:acct')?money((T[p.id]||0)*p.cost):''}</td><td class="mu">${(by[p.id]||[]).join(' · ')}</td></tr>`).join('');
  const rec=locOf('receiving'),lm=lotStock(cur()),wait=[];
@@ -1434,9 +1448,10 @@ function docForm(kind,id){const isPO=kind==='po';if(!need(isPO?'po.create':'do.c
  const ps=S.partners.filter(p=>isPO?p.type!=='customer':p.type!=='vendor');
  if(!S.products.length)return alert('Add products first.');if(!ps.length)return alert('Add a '+(isPO?'vendor':'customer')+' in Contacts first.');
  const row=l=>{const pid=l?l.p:S.products[0].id,p0=prod(pid),def=l?(isPO?l.c:l.price):(isPO?p0.cost:p0.price);
-  return `<tr${l?' data-man="1"':''}><td><select class="lp" onchange="priceFor(this)">${S.products.map(p=>`<option value="${p.id}" data-v="${isPO?p.cost:p.price}" ${p.id===pid?'selected':''}>${esc(p.sku)} · ${esc(p.name)}</option>`).join('')}</select></td><td><input class="lq" type="number" value="${l?l.q:1}" min="0" step="any" oninput="repr(this.closest('tr'))"></td><td><input class="lc" type="number" step="any" value="${def}" oninput="this.closest('tr').dataset.man=1"><small class="mu ln"></small></td><td><input class="ld dn" type="number" step="any" value="${l?(l.d||0):0}" min="0" max="100"></td><td><button class="b2 sm" onclick="this.closest('tr').remove()">✕</button></td></tr>`};
+  return `<tr${l?' data-man="1"':''}><td><select class="lp" onchange="priceFor(this)">${S.products.filter(p=>!pHidden(p)).map(p=>`<option value="${p.id}" data-v="${isPO?p.cost:p.price}" ${p.id===pid?'selected':''}>${esc(p.sku)} · ${esc(p.name)}</option>`).join('')}</select></td><td><input class="lq" type="number" value="${l?l.q:1}" min="0" step="any" oninput="repr(this.closest('tr'))"></td><td><input class="lc" type="number" step="any" value="${def}" oninput="this.closest('tr').dataset.man=1"><small class="mu ln"></small></td><td><input class="ld dn" type="number" step="any" value="${l?(l.d||0):0}" min="0" max="100"></td><td><button class="b2 sm" onclick="this.closest('tr').remove()">✕</button></td></tr>`};
  window.repr=(tr,force)=>{if(force)delete tr.dataset.man;if(tr.dataset.man)return;const s=tr.querySelector('.lp'),q=+tr.querySelector('.lq').value||0;let v=+s.selectedOptions[0].dataset.v,n='';
   if(isPO){const vp=vprice($('#dp').value,s.value,q||1);if(vp!==null){v=vp;n=' vendor price list'}}
+  if(!isPO){const pp=prod(s.value),r=plPrice(pp,q||1,$('#dp').value);if(r.rule){v=r.price;n=' price rule: '+r.rule.name}}
   tr.querySelector('.lc').value=v;tr.querySelector('.ln').textContent=n};
  window.priceFor=s=>repr(s.closest('tr'),true);
  window._addRow=()=>{$('#lines').insertAdjacentHTML('beforeend',row());repr($('#lines').lastElementChild,true)};
@@ -1451,7 +1466,7 @@ function docForm(kind,id){const isPO=kind==='po';if(!need(isPO?'po.create':'do.c
    if(!rfq&&poConfirm(rec)==='awaiting')msg=rec.no+' is above '+money(S.settings.poApprove)+' and was sent to a manager for approval.'}
   else{S.dos.push(rec={id:nid('DO'),no:nextNo('DO'),branchId:cur(),date:today(),t:now(),custId:who,x,lines,picks:[],status:'draft',u:now(),by:U.id});fire('do.created',rec)}
   closeM();save();render();if(msg)alert(msg)};
- modal(`<h3>${isPO?(ex?'Edit RFQ '+ex.no:'New RFQ / purchase order'):'New delivery order'}</h3><label>${isPO?'Vendor':'Customer'}<select id="dp" ${isPO?'onchange="$$(\'#lines tr\').forEach(t=>repr(t,true))"':''}>${ps.map(p=>`<option value="${p.id}" ${ex&&ex.vendorId===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+ modal(`<h3>${isPO?(ex?'Edit RFQ '+ex.no:'New RFQ / purchase order'):'New delivery order'}</h3><label>${isPO?'Vendor':'Customer'}<select id="dp" onchange="$$(\'#lines tr\').forEach(t=>repr(t,${isPO}))">${ps.map(p=>`<option value="${p.id}" ${ex&&ex.vendorId===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
  ${xfs(isPO?'po':'do').length?`<div class="fg" style="margin:8px 0">${xf(isPO?'po':'do',ex).map(fld).join('')}</div>`:''}<div class="tw"><table><thead><tr><th>Product</th><th>Qty</th><th>${isPO?'Unit cost':'Unit price'}</th><th>Disc %</th><th></th></tr></thead><tbody id="lines">${ex?ex.lines.map(row).join(''):row()}</tbody></table></div>
  <button class="b2 sm" onclick="_addRow()">+ Line</button>${isPO?'<p class="mu">An RFQ is a quotation request: it does not receive stock. Confirm it when the vendor agrees. Prices come from the vendor price list when one applies.</p>':''}<div class="ac"><button class="b2" onclick="closeM()">Cancel</button>${isPO?'<button class="b2" onclick="_okDoc(true)">Save as RFQ</button><button onclick="_okDoc(false)">Confirm order</button>':'<button onclick="_okDoc()">Create order</button>'}</div>`,true);
  if(isPO&&!ex)$$('#lines tr').forEach(t=>repr(t,true))}
@@ -1873,7 +1888,7 @@ Object.keys(ROLES).forEach(k=>{if(['warehouse','manager'].includes(k))ROLES[k].p
 const WTY={putaway:'Put away',pick:'Pick',load:'Load check',replenish:'Replenish'};
 const wtOpen=t=>t.status==='open'||t.status==='doing';
 const lw=v=>String(v==null?'':v).trim().toLowerCase();
-const scanP=(p,v)=>{v=lw(v);if(!v)return false;const q=prod(p);return v===lw(q.barcode)&&v!==''||v===lw(q.sku)||(q.packs||[]).some(k=>k.barcode&&lw(k.barcode)===v)};
+const scanP=(p,v)=>{v=lw(v);if(!v)return false;const q=prod(p);return v===lw(q.barcode)&&v!==''||v===lw(q.sku)||(q.packs||[]).some(k=>k.barcode&&lw(k.barcode)===v)||(()=>{const h=bcFind(v);return !!h&&h.p.id===p})()};
 const scanL=(l,v)=>{v=lw(v);const L=getById('locations',l);return !!v&&!!L&&(v===lw(L.name)||v===lw(L.id)||(L.code&&v===lw(L.code)))};
 function wmsSync(){if(!can('wms.work'))return false;const b=cur(),rec=locOf('receiving'),shop=locOf('shop'),m=lotStock(b),idx=stockIdx(b),want=new Map();let ch=false;
  if(rec)for(const k in m){const [l,p,lot]=k.split('|'),q=r3(m[k]);if(l!==rec.id||q<=0)continue;const to=suggestLoc(p)||'';want.set('pa:'+p+':'+lot,{type:'putaway',p,lot,q,from:rec.id,to,title:'Put away '+q+' x '+prod(p).name+(to?' to '+locName(to):' (no location found)'),priority:'normal'})}
@@ -2111,6 +2126,349 @@ const arcPanel=()=>{const k=keepDays(),p=k?arcPlan():null;return `<div class="pn
  <div class="tb"><label>Keep full records for (days, at least 31)<input id="kd_v" type="number" min="0" value="${k||''}" style="max-width:120px"></label><button onclick="_arcSave()">Save</button>${k?'<button class="b2" onclick="_arcPlan()">Preview</button><button class="b2" onclick="_arcRun()">Shrink now</button>':''}${S.histCut?'<button class="b2" onclick="_arcRestore()">Reload full history</button>':''}</div>
  ${S.histCut?`<p class="mu">Summarised up to ${S.histCut}.</p>`:''}${p&&p.total?`<p class="mu">${p.total} records are older than the window and can be summarised now.</p>`:''}</div>`};
 
+/* ============ price rules: pricelists, quantity breaks, promotions ============ */
+/* One rule per row. A rule can be for everyone (a promotion or a quantity break) or for one customer (their own pricelist),
+   for all products, one category or one product, with a date range and a minimum quantity. The best (lowest) matching price wins.
+   Pack prices are fixed prices and are not changed by rules. */
+if(!COLL.includes('prules'))COLL.push('prules');
+const ruleLive=(r,d)=>r.on!==false&&(!r.from||r.from<=d)&&(!r.to||r.to>=d);
+function ruleHit(r,p,units,cu,d){if(!ruleLive(r,d)||units<(+r.minQ||0))return false;if(r.cust&&r.cust!==cu)return false;
+ return r.scope==='prod'?r.key===p.id:r.scope==='cat'?(r.key||'')===(p.category||''):true}
+function ruleUnit(r,base){const v=+r.val||0;return Math.max(0,r.kind==='fixed'?v:r2(base*(1-v/100)))}
+/* price of one unit for this product, quantity (in units) and customer, with the rule that gave it */
+function plPrice(p,units,cu,d){d=d||today();let best=p.price,hit=null;
+ if(!(S.prules&&S.prules.length))return{price:best,rule:null};
+ for(const r of S.prules){if(!ruleHit(r,p,units,cu||'',d))continue;const u=ruleUnit(r,p.price);if(u<best){best=u;hit=r}}
+ return{price:best,rule:hit}}
+const ruleTxt=r=>(r.scope==='prod'?(getById('products',r.key)||{}).name||'(deleted product)':r.scope==='cat'?'Category '+(r.key||'(none)'):'All products')+(r.minQ>1?' · from '+r.minQ+' units':'')+' · '+(r.kind==='fixed'?money(r.val)+' each':r.val+'% off')+(r.cust?' · '+pn(r.cust):'')+(r.from||r.to?' · '+(r.from||'…')+' to '+(r.to||'…'):'');
+function ruleForm(id){if(!need('prod.edit'))return;const r=getById('prules',id)||{name:'',scope:'all',key:'',minQ:1,kind:'pct',val:0,cust:'',from:'',to:'',on:true};
+ const cats=[...new Set(S.products.map(p=>p.category||'').filter(Boolean))].sort();
+ openForm(id?'Edit price rule':'New price rule',[{k:'name',label:'Name (e.g. Ramadan promo, Wholesale)',val:r.name},
+  {k:'scope',label:'Applies to',type:'select',opts:[['all','All products'],['cat','One category'],['prod','One product']],val:r.scope},
+  {k:'cat',label:'Category (if one category)',type:'select',opts:[['','—']].concat(cats.map(c=>[c,c])),val:r.scope==='cat'?r.key:''},
+  {k:'prod',label:'Product (if one product)',type:'select',opts:[['','—']].concat(prodOpts()),val:r.scope==='prod'?r.key:''},
+  {k:'cust',label:'Customer (empty = everyone)',type:'select',opts:[['','Everyone']].concat(S.partners.filter(x=>x.type!=='vendor'&&x.id!=='P_walkin').map(x=>[x.id,x.name])),val:r.cust},
+  {k:'kind',label:'Type',type:'select',opts:[['pct','Percent off the normal price'],['fixed','Fixed price per unit']],val:r.kind},
+  {k:'val',label:'Percent or price',type:'number',val:r.val},{k:'minQ',label:'Minimum quantity (units)',type:'number',val:r.minQ},
+  {k:'from',label:'From date (optional)',type:'date',val:r.from},{k:'to',label:'To date (optional)',type:'date',val:r.to},
+  {k:'on',label:'Active',type:'select',opts:[['1','Yes'],['0','No']],val:r.on===false?'0':'1'}],o=>{
+  if(!o.name)throw new Error('Give the rule a name.');if(!(o.val>=0))throw new Error('Enter a percent or a price.');if(o.kind==='pct'&&o.val>100)throw new Error('A percent cannot be over 100.');
+  if(o.scope==='cat'&&!o.cat)throw new Error('Pick the category.');if(o.scope==='prod'&&!o.prod)throw new Error('Pick the product.');if(o.from&&o.to&&o.to<o.from)throw new Error('The end date is before the start date.');
+  const d={name:o.name,scope:o.scope,key:o.scope==='cat'?o.cat:o.scope==='prod'?o.prod:'',cust:o.cust,kind:o.kind,val:o.val,minQ:Math.max(1,o.minQ||1),from:o.from,to:o.to,on:o.on!=='0',u:now()};
+  if(id)Object.assign(r,d);else S.prules.push(Object.assign({id:nid('PR'),branchId:'',t:now()},d));log('price rule',o.name)})}
+window._ruleDel=id=>{if(!need('prod.edit')||!confirm('Delete this price rule?'))return;const r=getById('prules',id);if(r){r.del=true;r.on=false;r.u=now();log('price rule deleted',id);save();render()}};
+window._ruleTog=id=>{const r=getById('prules',id);if(r&&need('prod.edit')){r.on=r.on===false;r.u=now();save();render()}};
+const rulesPanel=()=>`<div class="pn"><h3>Price rules (pricelists, quantity breaks, promotions)</h3><p class="mu">The point of sale and quotations use the lowest matching price. A rule can be for everyone or for one customer, for all products, a category or one product, with dates and a minimum quantity. Pack prices stay as set on the product.</p>
+ <div class="tb"><button onclick="ruleForm()">+ Price rule</button></div><div class="tw"><table><tr><th>Name</th><th>Rule</th><th>Status</th><th></th></tr>${S.prules.filter(r=>!r.del).map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(ruleTxt(r))}</td><td>${ruleLive(r,today())?'<span class="tag">live</span>':r.on===false?'<span class="tag partial">off</span>':'<span class="tag partial">not in dates</span>'}</td><td class="ra"><button class="b2 sm" onclick="_ruleTog('${r.id}')">${r.on===false?'Turn on':'Turn off'}</button> <button class="b2 sm" onclick="ruleForm('${r.id}')">Edit</button> <button class="b2 sm" onclick="_ruleDel('${r.id}')">×</button></td></tr>`).join('')||'<tr><td colspan="4" class="mu">No price rules yet.</td></tr>'}</table></div></div>`;
+
+/* ============ inventory: categories, archive, safe delete, bulk edit ============ */
+if(!COLL.includes('cats'))COLL.push('cats');
+const pHidden=p=>!!(p.arch||p.del);
+const catRows=()=>(S.cats||[]).filter(c=>!c.del);
+function catNames(){const s=new Set(catRows().filter(c=>!c.parent).map(c=>c.name));for(const p of S.products)if(p.category&&!p.del)s.add(p.category);return[...s].sort((a,b)=>a.localeCompare(b))}
+function subNames(cat){const s=new Set(catRows().filter(c=>c.parent===cat).map(c=>c.name));for(const p of S.products)if(p.category===cat&&p.sub&&!p.del)s.add(p.sub);return[...s].sort((a,b)=>a.localeCompare(b))}
+const allSubOpts=()=>{const o=[['','—']];for(const c of catNames())for(const s of subNames(c))o.push([s,c+' › '+s]);return o};
+function checkCatSub(cat,sub){if(sub&&!subNames(cat).includes(sub))throw new Error('The subcategory "'+sub+'" does not belong to category "'+(cat||'(none)')+'".')}
+/* ids of products that appear in any transaction or document */
+function usedProdIds(){const set=new Set(),walk=(o,d)=>{if(!o||d>5)return;if(Array.isArray(o)){for(const x of o)walk(x,d+1);return}
+  if(typeof o!=='object')return;for(const k in o){const v=o[k];if((k==='p'||k==='prod'||k==='product'||k==='productId'||k==='pid')&&typeof v==='string')set.add(v);else if(v&&typeof v==='object')walk(v,d+1)}};
+ for(const c of ['moves','po','sales','dos','quotes','invoices','bills','returns','boms','mos','qcs','ncrs','vprices','lots','counts','waves','xfers','preqs','tasks','wtasks','opsruns','ptime','pcosts'])if(S[c])for(const r of S[c])walk(r,0);return set}
+let prodView='active',prodCat='',prodSel=new Set();
+const prodPass=p=>prodView==='all'?!p.del:prodView==='arch'?(p.arch&&!p.del):(!p.arch&&!p.del);
+const prodList=()=>S.products.filter(p=>prodPass(p)&&(!prodCat||(prodCat==='\u0000'?!p.category:p.category===prodCat))&&match(p.sku+p.name+(p.barcode||'')+(p.category||'')+(p.sub||'')));
+window._pv=v=>{prodView=v;prodSel=new Set();prodLim=200;render()};window._pc=v=>{prodCat=v;prodSel=new Set();prodLim=200;render()};
+window._psel=(id,on)=>{on?prodSel.add(id):prodSel.delete(id);render()};
+window._pselPage=on=>{const L=prodList().slice(0,prodLim);L.forEach(p=>on?prodSel.add(p.id):prodSel.delete(p.id));render()};
+window._pselAll=()=>{prodList().forEach(p=>prodSel.add(p.id));render()};window._pselNone=()=>{prodSel=new Set();render()};
+const selProds=()=>[...prodSel].map(id=>getById('products',id)).filter(Boolean);
+window._bArch=on=>{if(!need('prod.edit'))return;const L=selProds();if(!L.length)return;if(!confirm((on?'Archive ':'Restore ')+L.length+' product(s)?'+(on?' Archived products are hidden from the till, orders and lists but keep their history.':'')))return;
+ L.forEach(p=>{p.arch=on;p.u=now()});log(on?'products archived':'products restored',L.length+' products');prodSel=new Set();save();render()};
+window._bDel=()=>{if(!need('prod.edit'))return;const L=selProds();if(!L.length)return;const used=usedProdIds(),ok=L.filter(p=>!used.has(p.id)),no=L.length-ok.length;
+ if(!ok.length)return alert('None of the selected products can be deleted: every one has transactions or is used in a document. Archive them instead.');
+ if(!confirm('Delete '+ok.length+' product(s) with no transactions?'+(no?'\n\n'+no+' selected product(s) have transactions and will be left alone (archive them instead).':'')+'\n\nThis cannot be undone.'))return;
+ ok.forEach(p=>{p.delSku=p.sku;p.sku='~del~'+p.id;p.barcode='';p.del=true;p.arch=true;p.u=now()});log('products deleted',ok.length+' products with no transactions');prodSel=new Set();save();render()};
+window._bEdit=()=>{if(!need('prod.edit'))return;const L=selProds();if(!L.length)return;const K='keep',cc=can('v:cost');
+ openForm('Edit '+L.length+' selected product(s)',[
+  {k:'cat',label:'Category',type:'select',opts:[[K,'(keep as is)'],['','(none)']].concat(catNames().map(c=>[c,c])),val:K},
+  {k:'sub',label:'Subcategory (must belong to the category)',type:'select',opts:[[K,'(keep as is)']].concat(allSubOpts()),val:K},
+  {k:'pp',label:'Change sale price by % (e.g. 10 or -5, empty = keep)',val:''},{k:'ps',label:'or set sale price to (empty = keep)',val:''},
+  ...(cc?[{k:'cp',label:'Change cost by % (empty = keep)',val:''}]:[]),
+  {k:'tax',label:'Tax % (empty = keep)',val:''},{k:'ro',label:'Reorder level (empty = keep)',val:''},{k:'uom',label:'Unit (empty = keep)',val:''},
+  {k:'vendor',label:'Preferred vendor',type:'select',opts:[[K,'(keep as is)'],['','none']].concat(S.partners.filter(x=>x.type!=='customer').map(x=>[x.id,x.name])),val:K}],o=>{
+  const num=(v,n,min)=>{v=String(v).trim();if(v==='')return null;const x=+v;if(!isFinite(x))throw new Error(n+' must be a number.');if(min!==undefined&&x<min)throw new Error(n+' cannot be below '+min+'.');return x};
+  const pp=num(o.pp,'Price change %',-100),ps=num(o.ps,'Price',0),cp=cc?num(o.cp,'Cost change %',-100):null,tax=num(o.tax,'Tax %',0),ro=num(o.ro,'Reorder level',0);
+  if(pp!==null&&ps!==null)throw new Error('Use either a price change or a new price, not both.');if(tax!==null&&tax>100)throw new Error('Tax cannot be over 100.');
+  if(o.sub!==K&&o.sub&&o.cat===K){const bad=L.find(p=>!subNames(p.category).includes(o.sub));if(bad)throw new Error('The subcategory does not belong to the category of '+bad.name+'. Choose the category too.')}
+  if(o.cat!==K&&o.sub===K){const bad=L.find(p=>p.sub&&!subNames(o.cat).includes(p.sub));if(bad)throw new Error('Some products have a subcategory that does not belong to "'+(o.cat||'(none)')+'". Set the subcategory too.')}
+  if(o.cat!==K&&o.sub!==K)checkCatSub(o.cat,o.sub);
+  L.forEach(p=>{if(o.cat!==K)p.category=o.cat;if(o.sub!==K)p.sub=o.sub;else if(o.cat!==K&&p.sub&&!subNames(o.cat).includes(p.sub))p.sub='';
+   if(pp!==null)p.price=r2(p.price*(1+pp/100));if(ps!==null)p.price=r2(ps);if(cp!==null)p.cost=r2(p.cost*(1+cp/100));if(tax!==null)p.tax=tax;if(ro!==null)p.reorder=ro;if(o.uom.trim())p.uom=o.uom.trim();if(o.vendor!==K)p.vendor=o.vendor;p.u=now()});
+  log('products mass edit',L.length+' products');prodSel=new Set()},'Apply to '+L.length)};
+/* category manager */
+function catMgr(){if(!need('prod.edit'))return;const cnt={};for(const p of S.products)if(!p.del){const k=(p.category||'')+'|'+(p.sub||'');cnt[k]=(cnt[k]||0)+1}
+ const nOf=c=>Object.entries(cnt).filter(([k])=>k.split('|')[0]===c).reduce((s,x)=>s+x[1],0),nSub=(c,s)=>cnt[c+'|'+s]||0;
+ modal(`<h3>Categories and subcategories</h3><div class="tb"><button onclick="_catAdd('')">+ Category</button></div><div class="tw"><table><tr><th>Category</th><th>Products</th><th></th></tr>${catNames().map(c=>`<tr><td><b>${esc(c)}</b></td><td>${nOf(c)}</td><td class="ra"><button class="b2 sm" onclick="_catAdd('${esc(c).replace(/'/g,"\\'")}')">+ Sub</button> <button class="b2 sm" onclick="_catRen('${esc(c).replace(/'/g,"\\'")}','')">Rename</button> <button class="b2 sm" onclick="_catDel('${esc(c).replace(/'/g,"\\'")}','')">×</button></td></tr>`+subNames(c).map(s=>`<tr><td style="padding-left:24px">› ${esc(s)}</td><td>${nSub(c,s)}</td><td class="ra"><button class="b2 sm" onclick="_catRen('${esc(c).replace(/'/g,"\\'")}','${esc(s).replace(/'/g,"\\'")}')">Rename</button> <button class="b2 sm" onclick="_catDel('${esc(c).replace(/'/g,"\\'")}','${esc(s).replace(/'/g,"\\'")}')">×</button></td></tr>`).join('')).join('')||'<tr><td colspan="3" class="mu">No categories yet.</td></tr>'}</table></div><div class="ac"><button class="b2" onclick="closeM()">Close</button></div>`)}
+window.catMgr=catMgr;
+window._catAdd=parent=>{openForm(parent?'New subcategory in '+parent:'New category',[{k:'name',label:'Name',val:''}],o=>{const n=o.name.trim();if(!n)throw new Error('Enter a name.');
+  if(parent?subNames(parent).includes(n):catNames().includes(n))throw new Error('That name already exists.');S.cats.push({id:nid('CT'),name:n,parent,u:now()});log('category added',(parent?parent+' › ':'')+n);setTimeout(catMgr,0)})};
+window._catRen=(cat,sub)=>{openForm('Rename '+(sub||cat),[{k:'name',label:'New name',val:sub||cat}],o=>{const n=o.name.trim();if(!n)throw new Error('Enter a name.');if(n===(sub||cat))return;
+  if(sub?subNames(cat).includes(n):catNames().includes(n))throw new Error('That name already exists.');
+  if(sub){S.products.forEach(p=>{if(p.category===cat&&p.sub===sub){p.sub=n;p.u=now()}});catRows().forEach(c=>{if(c.parent===cat&&c.name===sub){c.name=n;c.u=now()}})}
+  else{S.products.forEach(p=>{if(p.category===cat){p.category=n;p.u=now()}});catRows().forEach(c=>{if(!c.parent&&c.name===cat){c.name=n;c.u=now()}else if(c.parent===cat){c.parent=n;c.u=now()}});
+   S.prules.forEach(r=>{if(r.scope==='cat'&&r.key===cat){r.key=n;r.u=now()}})}
+  log('category renamed',(sub||cat)+' → '+n);setTimeout(catMgr,0)})};
+window._catDel=(cat,sub)=>{const n=S.products.filter(p=>!p.del&&p.category===cat&&(!sub||p.sub===sub)).length;if(n)return alert('Move the '+n+' product(s) out of "'+(sub||cat)+'" first.');
+ if(!sub&&subNames(cat).length)return alert('Delete or move its subcategories first.');if(!confirm('Delete "'+(sub||cat)+'"?'))return;
+ catRows().forEach(c=>{if((sub?c.parent===cat&&c.name===sub:!c.parent&&c.name===cat)){c.del=true;c.u=now()}});log('category deleted',sub||cat);save();catMgr()};
+
+/* ============ inventory dashboard (every figure lists its products) ============ */
+/* Definitions (also shown on the page): on hand = sum of the stock ledger; value = on hand x product cost; reserved = quantity on open delivery orders;
+   incoming = ordered minus received on open purchase orders; outgoing 90d = sales/delivery/pick quantities in the last 90 days;
+   non-moving = stock but nothing out in 90 days; slow = cover over 180 days; fast = cover under 30 days (cover = on hand / daily outgoing). */
+function invDash(){const sc=scope(),T=tot(),idx=stockIdx(),since=addDays(today(),-90),soon=addDays(today(),30),td=today();
+ const P=S.products.filter(p=>!pHidden(p)),per={};const ld=id=>per[id]||(per[id]={q:0,v:0,out:0,inc:0,res:0,qua:0,dmg:0,exp:0,near:0,cons:0});
+ for(const p of P){const o=ld(p.id);o.q=T[p.id]||0;o.v=r2(o.q*(p.cost||0))}
+ for(const k in idx){if(!idx[k])continue;const [l,pid]=k.split('|'),lo=getById('locations',l);if(!lo||!per[pid])continue;if(lo.owner)per[pid].cons+=idx[k];if(lo.type==='quarantine')per[pid].qua+=idx[k];else if(lo.type==='scrap'||lo.type==='damaged')per[pid].dmg+=idx[k]}
+ for(const p of P)per[p.id].v=r2((per[p.id].q-per[p.id].cons)*(p.cost||0));
+ for(const m of S.moves){if(m.date<since||m.q>=0||!per[m.p]||!inSc(m.branchId,sc))continue;if(['sale','delivery','pick','pos'].includes(m.type)||m.type==='sale')per[m.p].out+=-m.q}
+ for(const o of S.po)if(inS(o)&&!['draft','awaiting','received','closed','cancelled'].includes(o.status))for(const l of o.lines||[])if(per[l.p])per[l.p].inc+=Math.max(0,(l.q||0)-(l.rec||0));
+ for(const d of S.dos)if(inS(d)&&!['delivered','cancelled'].includes(d.status))for(const l of d.lines||[])if(per[l.p])per[l.p].res+=l.q||0;
+ const lots=lotStock();for(const k in lots){if(lots[k]<=0)continue;const [l,pid,lot]=k.split('|');if(!lot||!per[pid])continue;const L=S.lots.find(x=>x.p===pid&&x.no===lot);if(L&&L.exp){if(L.exp<td)per[pid].exp+=lots[k];else if(L.exp<=soon)per[pid].near+=lots[k]}}
+ const list=f=>P.filter(p=>f(p,per[p.id])),cov=(p,o)=>o.out>0?o.q/(o.out/90):Infinity;
+ const G={
+  products:['Products',list(()=>true)],stocked:['Products with stock',list((p,o)=>o.q>0)],
+  out:['Out of stock',list((p,o)=>o.q<=0&&(p.reorder>0||o.out>0))],low:['Low stock (at or below reorder level)',list((p,o)=>p.reorder>0&&o.q>0&&o.q<=p.reorder)],
+  over:['Overstocked (above max level)',list((p,o)=>p.max>0&&o.q>p.max)],neg:['Negative stock',list((p,o)=>o.q<0)],
+  nonm:['Non-moving (nothing out in 90 days)',list((p,o)=>o.q>0&&o.out===0)],slow:['Slow-moving (cover over 180 days)',list((p,o)=>o.q>0&&o.out>0&&cov(p,o)>180)],fast:['Fast-moving (cover under 30 days)',list((p,o)=>o.q>0&&o.out>0&&cov(p,o)<30)],
+  res:['Reserved on open delivery orders',list((p,o)=>o.res>0)],inc:['Incoming on open purchase orders',list((p,o)=>o.inc>0)],qua:['In quarantine',list((p,o)=>o.qua>0)],cons:['Consignment stock (owned by suppliers)',list((p,o)=>o.cons!==0)],dmg:['Damaged / scrap locations',list((p,o)=>o.dmg>0)],
+  exp:['Expired stock',list((p,o)=>o.exp>0)],near:['Expiring within 30 days',list((p,o)=>o.near>0)]};
+ const sum=k=>r2(P.reduce((s,p)=>s+per[p.id][k],0)),val=r2(P.reduce((s,p)=>s+per[p.id].v,0));
+ const cogs=r2(S.journals.filter(j=>inS(j)&&!j.closing&&j.date>=addDays(td,-365)).reduce((s,j)=>s+j.lines.filter(l=>l.acc==='5000').reduce((a,l)=>a+l.dr-l.cr,0),0)),turn=val>0?r2(cogs/val):0,dio=turn>0?Math.round(365/turn):0;
+ const xs=S.xfers.filter(x=>inS(x)||x.to===cur()).filter(x=>x.status==='sent').length,po=S.po.filter(o=>inS(o)&&['confirmed','partial'].includes(o.status)).length,dp=S.dos.filter(d=>inS(d)&&!['delivered','cancelled'].includes(d.status)).length;
+ return{G,per,tot:{products:P.length,qty:r3(sum('q')),val,reserved:r3(sum('res')),avail:r3(sum('q')-sum('res')),inc:r3(sum('inc')),forecast:r3(sum('q')-sum('res')+sum('inc')),qua:r3(sum('qua')),cons:r3(sum('cons')),dmg:r3(sum('dmg')),exp:r3(sum('exp')),near:r3(sum('near')),out90:r3(sum('out')),cogs,turn,dio,xs,po,dp}}}
+window._invDrill=k=>{const D=invDash(),g=D.G[k];if(!g)return;const rows=g[1].slice(0,300).map(p=>{const o=D.per[p.id];return`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td class="ra">${r3(o.q)}</td><td class="ra">${r3(o.res)}</td><td class="ra">${r3(o.q-o.res)}</td><td class="ra">${r3(o.inc)}</td><td class="ra">${r3(o.q-o.res+o.inc)}</td><td class="ra">${r3(o.qua)}</td><td class="ra">${can('v:cost')?money(o.v):''}</td><td class="ra">${r3(o.out)}</td></tr>`}).join('');
+ modal(`<h3>${g[0]}: ${g[1].length}</h3><div class="tw"><table><tr><th>SKU</th><th>Product</th><th class="ra">On hand</th><th class="ra">Reserved</th><th class="ra">Available</th><th class="ra">Incoming</th><th class="ra">Forecast</th><th class="ra">Quarantine</th><th class="ra">Value</th><th class="ra">Out, 90 days</th></tr>${rows||'<tr><td colspan="9" class="mu">None.</td></tr>'}</table></div>${g[1].length>300?'<p class="mu">First 300 shown.</p>':''}<div class="ac"><button class="b2" onclick="closeM()">Close</button></div>`)};
+function invDashPage(){const D=invDash(),t=D.tot,G=D.G,cv=can('v:cost'),card=(k,l)=>`<div class="card" style="cursor:pointer" onclick="_invDrill('${k}')"><small>${l}</small><b>${G[k][1].length}</b></div>`;
+ return `<h2>Inventory dashboard</h2>${ro()}<div class="tb"><button class="b2" onclick="_ledgerCheck()">Ledger check</button>${can('stock.adjust')?'<button class="b2" onclick="_revForm()">Reverse a posting</button>':''}</div><p class="mu">Click a card to see the products behind it. ${scope()==='ALL'?'All branches.':'This branch.'}</p>
+ <div class="cards"><div class="card" style="cursor:pointer" onclick="_invDrill('products')"><small>Products</small><b>${t.products}</b></div><div class="card"><small>Stock on hand (units)</small><b>${t.qty}</b></div>${cv?`<div class="card"><small>Value of our own stock (at cost)</small><b>${money(t.val)}</b></div>`:''}<div class="card"><small>Available (on hand − reserved)</small><b>${t.avail}</b></div><div class="card"><small>Reserved (open deliveries)</small><b>${t.reserved}</b></div><div class="card"><small>Incoming (open purchase orders)</small><b>${t.inc}</b></div><div class="card"><small>Forecast (available + incoming)</small><b>${t.forecast}</b></div><div class="card"><small>Out, last 90 days</small><b>${t.out90}</b></div></div>
+ <h4>Needs attention</h4><div class="cards">${card('out','Out of stock')}${card('low','Low stock')}${card('over','Overstocked')}${card('neg','Negative stock')}${card('exp','Expired')}${card('near','Expiring in 30 days')}${card('qua','In quarantine')}${card('cons','Consignment (supplier-owned)')}${card('dmg','Damaged / scrap')}</div>
+ <h4>Movement</h4><div class="cards">${card('fast','Fast-moving')}${card('slow','Slow-moving')}${card('nonm','Non-moving')}${card('res','Reserved')}${card('inc','Incoming')}</div>
+ <h4>Pending work</h4><div class="cards"><div class="card"><small>Purchase orders to receive</small><b>${t.po}</b></div><div class="card"><small>Deliveries not yet delivered</small><b>${t.dp}</b></div><div class="card"><small>Transfers in transit</small><b>${t.xs}</b></div><div class="card"><small>Count sessions open</small><b>${S.csess.filter(c=>inS(c)&&['counting','review'].includes(c.status)).length}</b></div><div class="card"><small>Count accuracy (365 days)</small><b>${(()=>{const a=countAccuracy();return a.pct===null?'n/a':a.pct+'%'})()}</b></div></div>
+ ${cv?`<h4>Turnover</h4><div class="cards"><div class="card"><small>Cost of goods sold, 365 days</small><b>${money(t.cogs)}</b></div><div class="card"><small>Inventory turnover</small><b>${t.turn}</b></div><div class="card"><small>Days inventory outstanding</small><b>${t.dio||'n/a'}</b></div></div>`:''}
+ <p class="mu">Definitions: on hand is the sum of the stock ledger. Value leaves out consignment stock (locations owned by a supplier); accounting entries are not changed by consignment. Reserved is the quantity on open delivery orders. Incoming is ordered minus received on confirmed purchase orders. Non-moving means stock with nothing sold or delivered in 90 days; slow means more than 180 days of cover at the 90-day rate; fast means under 30 days. Turnover uses current stock value as the average inventory, so it is an estimate. Count accuracy comes from completed count sessions (Counts tab).</p>`}
+
+/* ============ product master: barcodes, brand, type, image ============ */
+/* A product can have its own barcode, extra barcodes (each worth 1 or more units, e.g. a carton code = 12) and a barcode on each pack size.
+   Scanning any of them finds the product and the quantity. Numeric codes of 8, 12, 13 or 14 digits are checked as EAN/UPC/GTIN (check digit);
+   other codes are treated as the shop's own codes. The same code on two products is refused. */
+var bcVer=0;const scanBust=()=>{bcVer++};
+function gtinOk(c){if(!/^\d+$/.test(c))return true;const n=c.length;
+ const chk=s=>{const d=s.split('').map(Number),k=d.pop();let t=0;d.reverse().forEach((x,i)=>t+=x*(i%2?1:3));return(10-t%10)%10===k};
+ if(n===12||n===13||n===14)return chk(c);
+ if(n===8){if(chk(c))return true;if(c[0]==='0'||c[0]==='1'){const a=c.slice(1,7),l=a[5],b=c[0];let u;
+   if('012'.includes(l))u=b+a[0]+a[1]+l+'0000'+a[2]+a[3]+a[4];else if(l==='3')u=b+a[0]+a[1]+a[2]+'00000'+a[3]+a[4];else if(l==='4')u=b+a[0]+a[1]+a[2]+a[3]+'00000'+a[4];else u=b+a.slice(0,5)+'0000'+l;
+   return chk(u+c[7])}return false}
+ return true}
+const bcKind=c=>!/^\d+$/.test(c)?'own code':({8:'EAN-8/UPC-E',12:'UPC-A',13:'EAN-13',14:'GTIN-14'})[c.length]||'own code';
+function parseBc(t){const out=[];for(const part of String(t||'').split(/[,;\n]+/)){const s=part.trim();if(!s)continue;const m=s.split(':'),code=m[0].trim(),n=m.length>1?+m[1]:1;
+  if(!code)throw new Error('A barcode is empty in "'+s+'".');if(!(Number.isInteger(n)&&n>=1))throw new Error('Units for barcode '+code+' must be a whole number of 1 or more (write code:units, e.g. 5012345678900:12).');out.push({code,n})}return out}
+const bcText=p=>(p.barcodes||[]).map(b=>b.n>1?b.code+':'+b.n:b.code).join(', ');
+function bcList(p){const o=[];if(p.barcode)o.push({code:String(p.barcode),n:1,src:'main'});for(const b of p.barcodes||[])o.push({code:b.code,n:b.n||1,src:'extra'});for(const k of p.packs||[])if(k.barcode)o.push({code:String(k.barcode),n:k.n,src:'pack of '+k.n});return o}
+let _bcI=null,_bcA=null,_bcL=-1,_bcV=-1;
+function bcIdx(){const arr=S.products;if(_bcI&&_bcA===arr&&_bcL===arr.length&&_bcV===bcVer)return _bcI;const m=new Map(),dup=new Map();
+ for(const p of arr){if(p.del)continue;for(const b of bcList(p)){const k=lw(b.code);if(!k)continue;if(m.has(k)){if(m.get(k).p!==p){const d=dup.get(k)||[m.get(k).p];if(!d.includes(p))d.push(p);dup.set(k,d)}}else m.set(k,{p,n:b.n})}}
+ for(const p of arr){if(p.del)continue;const k=lw(p.sku);if(k&&!m.has(k))m.set(k,{p,n:1})}
+ _bcI=m;_bcI.dups=dup;_bcA=arr;_bcL=arr.length;_bcV=bcVer;return m}
+const bcFind=v=>bcIdx().get(lw(v))||null;
+/* codes of one product checked against the rest of the catalogue; returns {err,warn} */
+function bcCheckProduct(id,codes){const warn=[],seen=new Set();
+ for(const c of codes){const k=lw(c);if(!k)continue;if(seen.has(k))return{err:'The code '+c+' is entered twice on this product.'};seen.add(k)}
+ const others=new Map();for(const p of S.products){if(p.del||p.id===id)continue;for(const b of bcList(p))others.set(lw(b.code),p)}
+ for(const c of codes){const o=others.get(lw(c));if(o)return{err:'The code '+c+' already belongs to '+o.name+' ('+o.sku+').'};if(!gtinOk(c))warn.push(c)}
+ return{err:'',warn}}
+window._bcAudit=()=>{const I=bcIdx(),rows=[];for(const [k,ps] of I.dups)rows.push(['Duplicate',k,ps.map(p=>p.sku+' '+p.name).join(' / ')]);
+ for(const p of S.products){if(p.del)continue;for(const b of bcList(p))if(!gtinOk(b.code))rows.push(['Wrong check digit',b.code,p.sku+' '+p.name+' ('+b.src+')'])}
+ modal(`<h3>Barcode check</h3><p class="mu">${rows.length?rows.length+' problem(s). Fix them in the product (Edit) or the pack prices.':'No duplicate barcodes and no wrong check digits.'}</p><div class="tw"><table><tr><th>Problem</th><th>Code</th><th>Product</th></tr>${rows.slice(0,200).map(r=>`<tr><td>${r[0]}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</table></div><div class="ac"><button class="b2" onclick="closeM()">Close</button></div>`)};
+const PTYPES=[['','—'],['storable','Storable product'],['consumable','Consumable'],['service','Service'],['raw','Raw material'],['finished','Finished product'],['semi','Semi-finished product'],['packaging','Packaging material'],['spare','Spare part'],['pharma','Pharmaceutical product'],['perishable','Perishable product']];
+
+/* ============ warehouse layout: zone > aisle > rack > shelf > bin, capacity, consignment ============ */
+/* Containers (zone, aisle, rack, shelf) hold no stock themselves; bins are ordinary storage locations with a parent, so every
+   existing screen, move and report keeps working. A container shows the total of everything under it. cap = most units a bin should hold
+   (0 = no limit). owner = a supplier: stock at that location belongs to the supplier (consignment). */
+const CONT=new Set(['zone','aisle','rack','shelf']),LVL=['zone','aisle','rack','shelf','bin'];
+const locLive=l=>!l.del;
+const locKids=id=>S.locations.filter(l=>l.parentId===id&&locLive(l)&&l.branchId===cur());
+const locQtyMap=()=>{const idx=stockIdx(cur()),m={};for(const k in idx){if(!idx[k])continue;const l=k.split('|')[0];m[l]=(m[l]||0)+idx[k]}return m};
+function locTreeQty(id,m){let q=m[id]||0;for(const c of locKids(id))q+=locTreeQty(c.id,m);return q}
+function locRoom(id,m){const l=getById('locations',id);if(!l||!(l.cap>0))return Infinity;return r3(l.cap-((m||locQtyMap())[id]||0))}
+function locPath(id){const o=[];let l=getById('locations',id),n=0;while(l&&n++<8){o.unshift(l.name);l=l.parentId?getById('locations',l.parentId):null}return o.join(' › ')}
+function locDescend(id,out){out=out||[];for(const c of locKids(id)){out.push(c);locDescend(c.id,out)}return out}
+window.locMgr=()=>{if(!need('settings.edit'))return;const m=locQtyMap(),roots=S.locations.filter(l=>l.branchId===cur()&&!l.parentId&&locLive(l));
+ const bins=S.locations.filter(l=>l.branchId===cur()&&locLive(l)&&l.type==='storage'),capd=bins.filter(l=>l.cap>0),over=capd.filter(l=>(m[l.id]||0)>l.cap).length,full=capd.filter(l=>(m[l.id]||0)>=l.cap*0.9).length,empty=bins.filter(l=>!(m[l.id]>0)).length;
+ const row=(l,d)=>{const q=locTreeQty(l.id,m),k=locKids(l.id),u=l.cap>0?Math.round(100*(m[l.id]||0)/l.cap):null;
+  return `<tr><td style="padding-left:${8+d*18}px">${CONT.has(l.type)?'<b>'+esc(l.name)+'</b> <small class="mu">'+l.type+'</small>':esc(l.name)}${l.owner?' <span class="tag partial">consignment: '+esc(pn(l.owner))+'</span>':''}</td><td class="ra">${r3(q)}</td><td class="ra">${l.cap>0?l.cap:''}</td><td class="ra ${u>100?'low':''}">${u===null?'':u+'%'}</td><td class="ra"><button class="b2 sm" onclick="_locEdit('${l.id}')">Edit</button> ${CONT.has(l.type)||l.parentId?'':''}<button class="b2 sm" onclick="_locDel('${l.id}')">×</button></td></tr>`+k.sort((a,b)=>natCmp(a.name,b.name)).slice(0,400).map(c=>row(c,d+1)).join('')};
+ modal(`<h3>Warehouse layout (this branch)</h3><div class="cards"><div class="card"><small>Bins</small><b>${bins.length}</b></div><div class="card"><small>Empty bins</small><b>${empty}</b></div><div class="card"><small>Bins with a limit</small><b>${capd.length}</b></div><div class="card"><small>Over 90% full</small><b>${full}</b></div><div class="card"><small>Over the limit</small><b class="${over?'low':''}">${over}</b></div></div>
+ <div class="tb"><button onclick="_locGen()">+ Generate zone, aisles, racks, shelves and bins</button></div><div class="tw" style="max-height:50vh;overflow:auto"><table><tr><th>Location</th><th class="ra">Units</th><th class="ra">Limit</th><th class="ra">Used</th><th></th></tr>${roots.sort((a,b)=>natCmp(a.name,b.name)).slice(0,300).map(l=>row(l,0)).join('')||'<tr><td colspan="5" class="mu">No locations.</td></tr>'}</table></div><div class="ac"><button class="b2" onclick="closeM()">Close</button></div>`,true)};
+window._locEdit=id=>{const l=getById('locations',id);if(!l)return;openForm('Edit '+l.name,[{k:'name',label:'Name',val:l.name},{k:'cap',label:'Most units it should hold (0 = no limit)',type:'number',val:l.cap||0},
+  {k:'owner',label:'Consignment: supplier who owns the stock here',type:'select',opts:[['','Our own stock']].concat(S.partners.filter(x=>x.type!=='customer').map(x=>[x.id,x.name])),val:l.owner||''}],o=>{
+  const n=o.name.trim();if(!n)throw new Error('Name required');if(o.cap<0)throw new Error('The limit cannot be negative');if(S.locations.some(x=>x.id!==id&&x.branchId===l.branchId&&!x.del&&x.name.toLowerCase()===n.toLowerCase()))throw new Error('Another location already has that name.');
+  if(CONT.has(l.type)&&o.owner)throw new Error('Set the owner on a bin, not on a zone, aisle, rack or shelf.');
+  l.name=n;l.cap=o.cap;l.owner=o.owner;l.u=now();log('location edited',n);setTimeout(locMgr,0)})};
+window._locDel=id=>{const l=getById('locations',id);if(!l)return;const m=locQtyMap(),all=[l].concat(locDescend(id));if(all.some(x=>Math.abs(m[x.id]||0)>0.0005))return alert('There is stock under '+l.name+'. Move it out first.');
+ if(S.moves.some(x=>x.loc===id)&&!confirm('This location has history. It will be hidden, and its history is kept. Continue?'))return;
+ if(['receiving','issuing','dispatch','shop','quarantine'].includes(l.type))return alert('This is a system location and cannot be removed.');
+ all.forEach(x=>{x.del=true;x.u=now()});log('location removed',l.name+' ('+all.length+')');save();locMgr()};
+window._locGen=()=>{const roots=S.locations.filter(l=>l.branchId===cur()&&!l.parentId&&locLive(l)&&CONT.has(l.type));
+ openForm('Generate zone layout',[{k:'zone',label:'Zone name (e.g. A)',val:'A'},{k:'aisles',label:'Aisles',type:'number',val:2},{k:'racks',label:'Racks per aisle',type:'number',val:4},{k:'shelves',label:'Shelves per rack',type:'number',val:3},{k:'bins',label:'Bins per shelf',type:'number',val:2},{k:'cap',label:'Most units per bin (0 = no limit)',type:'number',val:0}],o=>{
+  const z=o.zone.trim();if(!z)throw new Error('Zone name required');for(const k of['aisles','racks','shelves','bins'])if(!(Number.isInteger(o[k])&&o[k]>=1))throw new Error(k+' must be a whole number of 1 or more.');if(o.cap<0)throw new Error('The limit cannot be negative');
+  const total=o.aisles*o.racks*o.shelves*o.bins;if(total>3000)throw new Error('That would create '+total+' bins. Create at most 3000 at a time.');
+  const b=cur(),pad=n=>String(n).padStart(2,'0'),L=S.locations,names=new Set(L.filter(x=>x.branchId===b&&!x.del).map(x=>x.name.toLowerCase()));
+  const mk=(name,type,parent)=>{if(names.has(name.toLowerCase()))throw new Error('"'+name+'" already exists. Use another zone name.');names.add(name.toLowerCase());const id='L_'+b+'_'+name.replace(/\W/g,'');if(L.some(x=>x.id===id))throw new Error('"'+name+'" clashes with an existing location id.');const rec={id,branchId:b,name,type,lvl:type==='storage'?'bin':type,parentId:parent||'',cap:type==='storage'?o.cap:0,u:now()};L.push(rec);return rec};
+  const made=[];try{const zn=mk(z,'zone','');made.push(zn);
+   for(let a=1;a<=o.aisles;a++){const an=mk(z+'-'+pad(a),'aisle',zn.id);made.push(an);
+    for(let r=1;r<=o.racks;r++){const rn=mk(an.name+'-'+pad(r),'rack',an.id);made.push(rn);
+     for(let s=1;s<=o.shelves;s++){const sn=mk(rn.name+'-'+pad(s),'shelf',rn.id);made.push(sn);
+      for(let x=1;x<=o.bins;x++)made.push(mk(sn.name+'-'+pad(x),'storage',sn.id))}}}}
+  catch(e){made.forEach(x=>{const i=L.indexOf(x);if(i>=0)L.splice(i,1)});throw e}
+  log('layout generated',z+': '+total+' bins');setTimeout(locMgr,0)})};
+
+/* ============ stock engine safeguards: double-post guard, ledger check, reversal ============ */
+/* 1. A second identical click on a posting action within 2 seconds is ignored, but only when the first one actually posted something (a refused or failed attempt can be retried at once). */
+const _once=new Map();
+function onceGuard(names){for(const name of names){const f=window[name];if(typeof f!=='function'||f._once)continue;
+  const w=function(...a){let k;try{k=name+'|'+JSON.stringify(a)}catch(e){k=name}const t=Date.now(),l=_once.get(k);if(l&&t-l<2000)return;_once.set(k,t);const n0=S.moves.length,j0=S.journals.length,chk=()=>{if(S.moves.length===n0&&S.journals.length===j0)_once.delete(k)};
+   try{const r=f.apply(this,a);if(r&&typeof r.then==='function')return r.then(v=>{chk();return v},e=>{_once.delete(k);throw e});chk();return r}catch(e){_once.delete(k);throw e}};w._once=true;window[name]=w}}
+onceGuard(['mfgDone','ncrScrap']);   // only where no status check stops a repeat; deliveries, transfers, cancels and QC decisions already refuse a second run with a clear message
+/* 2. Ledger check: finds problems in the stock ledger and compares the fast balances with a fresh recount of every movement. */
+const STOCKACC=new Set(['1200','5000','5100']);
+function ledgerCheck(){const out=[],add=(kind,detail,n)=>out.push({kind,detail,n:n||1});
+ const prodIds=new Set(S.products.map(p=>p.id)),locIds=new Map(S.locations.map(l=>[l.id,l])),bal=new Map(),lotBal=new Map(),seen=new Map();
+ let bad=0,orph=0,cont=0;const revd=new Set(S.moves.filter(m=>m.revOf).map(m=>m.revOf));
+ for(const m of S.moves){if(!isFinite(m.q)||m.q===0){bad++;continue}
+  if(!prodIds.has(m.p))orph++;const L=locIds.get(m.loc);if(!L)orph++;else if(CONT.has(L.type))cont++;
+  const k=m.branchId+'|'+m.loc+'|'+m.p;bal.set(k,r3((bal.get(k)||0)+m.q));const lk=k+'|'+(m.lot||'');lotBal.set(lk,r3((lotBal.get(lk)||0)+m.q));
+  if(m.type!=='opening'&&m.type!=='archive'&&m.type!=='reversal'&&m.ref&&!revd.has(m.id)){const dk=[m.type,m.ref,m.p,m.loc,m.lot||'',m.q,m.cost||0].join('|'),o=seen.get(dk);if(o&&Math.abs(m.t-o.t)<10000)o.dup=(o.dup||1)+1;else if(!o)seen.set(dk,{t:m.t,m})}}
+ if(bad)add('Movements with zero or invalid quantity',bad+' movement(s)',bad);if(orph)add('Movements pointing at a missing product or location',orph+' movement(s)',orph);if(cont)add('Stock sitting in a zone, aisle, rack or shelf instead of a bin',cont+' movement(s)',cont);
+ for(const [k,o] of seen)if(o.dup)add('Possible double posting',o.m.type+' '+o.m.ref+' · '+(getById('products',o.m.p)||{}).name+' · qty '+o.m.q+' appears '+o.dup+' times within 10 seconds',o.dup);
+ let neg=0;for(const [k,v] of bal)if(v<-0.0005){neg++;if(neg<=15){const [b,l,p]=k.split('|');add('Negative stock',(getById('products',p)||{name:p}).name+' at '+((locIds.get(l)||{}).name||l)+': '+v)}}
+ if(neg>15)add('More negative balances',(neg-15)+' more not listed',neg-15);
+ let lneg=0;for(const [k,v] of lotBal)if(v<-0.0005&&k.split('|')[3])lneg++;if(lneg)add('Negative stock inside a lot or serial',lneg+' lot balance(s)',lneg);
+ // cached balances against a fresh recount (this branch scope)
+ const sc=scope(),idx=stockIdx(sc),fresh={};for(const [k,v] of bal){const [b,l,p]=k.split('|');if(sc==='ALL'||b===sc){fresh[l+'|'+p]=r3((fresh[l+'|'+p]||0)+v)}}
+ let drift=0;const keys=new Set(Object.keys(fresh).concat(Object.keys(idx)));for(const k of keys)if(Math.abs((idx[k]||0)-(fresh[k]||0))>0.0005){drift++;if(drift<=10)add('Balance differs from the ledger',k.replace('|',' / ')+': shown '+(idx[k]||0)+', ledger '+(fresh[k]||0))}
+ if(drift>10)add('More balance differences',(drift-10)+' more',drift-10);
+ let ub=0;for(const j of S.journals){const d=r2(j.lines.reduce((a,l)=>a+(l.dr||0),0)),c=r2(j.lines.reduce((a,l)=>a+(l.cr||0),0));if(d!==c)ub++}if(ub)add('Unbalanced journal entries',ub+' entry(ies)',ub);
+ return{issues:out,moves:S.moves.length,journals:S.journals.length,scope:sc}}
+window._ledgerCheck=()=>{const R=ledgerCheck();modal(`<h3>Ledger check</h3><p class="mu">${R.moves} stock movements and ${R.journals} journal entries read. ${R.issues.length?'<b>'+R.issues.length+' kind(s) of problem found.</b>':'<b>No problems found.</b> Every balance shown matches a fresh recount of the ledger.'}</p>${R.issues.length?`<div class="tw"><table><tr><th>Problem</th><th>Detail</th></tr>${R.issues.map(i=>`<tr><td>${esc(i.kind)}</td><td>${esc(i.detail)}</td></tr>`).join('')}</table></div>`:''}<div class="ac"><button class="b2" onclick="closeM()">Close</button></div>`)};
+/* 3. Reversal: never deletes anything. Posts opposite movements (and opposite journal entries that only touch stock accounts) and links them to the originals. */
+function reverseRef(ref,reason){if(!need('stock.adjust'))return;ref=String(ref||'').trim();reason=String(reason||'').trim();if(!ref)throw new Error('Enter the reference to reverse.');if(reason.length<5)throw new Error('Give a reason (at least 5 characters).');
+ const sc=scope(),orig=S.moves.filter(m=>m.ref===ref&&m.type!=='reversal'&&!m.arc&&(sc==='ALL'||m.branchId===sc));if(!orig.length)throw new Error('No stock movements found with reference '+ref+' in this branch.');
+ const done=new Set(S.moves.filter(m=>m.revOf).map(m=>m.revOf));if(orig.some(m=>done.has(m.id)))throw new Error(ref+' has already been reversed.');
+ const after=new Map();for(const m of S.moves){const k=m.branchId+'|'+m.loc+'|'+m.p+'|'+(m.lot||'');after.set(k,(after.get(k)||0)+m.q)}
+ for(const m of orig){const k=m.branchId+'|'+m.loc+'|'+m.p+'|'+(m.lot||'');after.set(k,r3((after.get(k)||0)-m.q))}
+ for(const [k,v] of after)if(v<-0.0005&&orig.some(m=>m.branchId+'|'+m.loc+'|'+m.p+'|'+(m.lot||'')===k)){const p=getById('products',k.split('|')[2]);throw new Error('Cannot reverse '+ref+': '+(p?p.name:'a product')+' has been sold or moved since, so stock would go below zero. Return or adjust it instead.')}
+ const rref='REV-'+ref,savedBranch=cur();let nj=0,skipped=0;
+ for(const m of orig){const before=S.moves.length;mv(m.p,m.loc,-m.q,'reversal',rref,m.cost||0,m.lot||'');const n=S.moves[S.moves.length-1];n.revOf=m.id;n.reason=reason;n.branchId=m.branchId}
+ const doneJ=new Set(S.journals.filter(j=>j.revOf).map(j=>j.revOf));
+ for(const j of S.journals.filter(j=>j.ref===ref&&!j.revOf&&!j.arc&&!j.closing&&(sc==='ALL'||j.branchId===sc))){if(doneJ.has(j.id))continue;
+  if(j.lines.every(l=>STOCKACC.has(l.acc))){const n=je(rref,'Reversal of '+ref+': '+reason,j.lines.map(l=>({acc:l.acc,dr:l.cr,cr:l.dr})));if(n){n.revOf=j.id;nj++}}else skipped++}
+ log('stock reversal',ref+' · '+orig.length+' movement(s) · '+reason);save();return{moves:orig.length,journals:nj,skipped}}
+window._revForm=()=>{if(!need('stock.adjust'))return;openForm('Reverse a stock posting',[{k:'ref',label:'Reference (e.g. a receipt, delivery or transfer number)'},{k:'reason',label:'Reason'}],o=>{
+  const r=reverseRef(o.ref,o.reason);setTimeout(()=>alert('Reversed '+r.moves+' stock movement(s) and '+r.journals+' stock journal entry(ies).'+(r.skipped?'\n\n'+r.skipped+' journal entry(ies) also touch payables, sales or other accounts and were NOT reversed. Handle those through the document itself (credit note, return or payment).':'')),0)},'Reverse')};
+
+/* ============ receiving: goods received notes, over/under-delivery rules, discrepancy report ============ */
+/* Every receipt now writes a GRN (goods received note) with the supplier's delivery note number, what was ordered, accepted and rejected.
+   Rejected goods never enter stock. Receiving more than ordered is allowed only up to the over-delivery tolerance in Settings (0% by default).
+   "Close short" finishes an order the supplier will not complete. */
+if(!COLL.includes('grns'))COLL.push('grns');
+const overTol=()=>Math.max(0,+S.settings.overRecvPct||0);
+const maxRecv=l=>r3(l.q*(1+overTol()/100)-l.rec);
+const REJ_WHY=[['damaged','Damaged'],['wrong','Wrong item'],['quality','Quality failed'],['expired','Expired / short dated'],['other','Other']];
+function makeGrn(o,rows,hdr){const g=Object.assign({id:nid('GRN'),no:nextNo('GRN'),poId:o.id,po:o.no,vendorId:o.vendorId,branchId:cur(),date:today(),t:now(),by:U?U.id:'',lines:rows,u:now()},hdr);S.grns.push(g);return g}
+window._grnSet=()=>{const v=+$('#ot_v').value;if(!(v>=0&&v<=50))return alert('Enter a percent from 0 to 50.');S.settings.overRecvPct=v;S.settings.dnRequired=$('#dn_v').value==='1';save();render()};
+const grnPanel=()=>`<div class="pn"><h3>Receiving rules</h3><p class="mu">Receiving more than was ordered is refused unless you allow a tolerance. Every receipt makes a goods received note (GRN).</p><div class="tb"><label>Over-delivery allowed (% of ordered)<input id="ot_v" type="number" min="0" max="50" step="any" value="${overTol()}" style="max-width:110px"></label><label>Supplier delivery note number<select id="dn_v" style="max-width:150px"><option value="0">Optional</option><option value="1" ${S.settings.dnRequired?'selected':''}>Required</option></select></label><button onclick="_grnSet()">Save</button></div></div>`;
+window._closeShort=id=>{if(!need('po.receive'))return;const o=getById('po',id);if(!o||!['confirmed','partial'].includes(o.status))return alert('Only open orders can be closed short.');
+ const open=o.lines.filter(l=>l.rec<l.q);if(!open.length)return alert('Nothing is outstanding.');if(!o.lines.some(l=>l.rec>0))return alert('Nothing has been received yet. Cancel the order instead.');
+ if(!confirm('Close '+o.no+' short? The supplier will not deliver the remaining '+open.map(l=>r3(l.q-l.rec)+' x '+prod(l.p).name).join(', ')+'. This cannot be undone.'))return;
+ open.forEach(l=>{l.short=r3(l.q-l.rec)});o.status='received';o.shortClosed=true;log('order closed short',o.no);touch(o);save();closeM();render()};
+function grnReport(){const sup={};for(const g of S.grns){const v=sup[g.vendorId]||(sup[g.vendorId]={n:0,acc:0,rej:0,rejV:0,bad:0,ord:0});v.n++;let bad=false;for(const l of g.lines){v.acc+=l.acc;v.rej+=l.rej;v.rejV+=l.rej*(l.cost||0);if(l.rej>0||l.acc+l.prev>l.ord||l.dnq&&l.dnq!==l.acc+l.rej)bad=true}if(bad)v.bad++}
+ for(const o of S.po){if(!['partial','received','closed'].includes(o.status)&&!S.grns.some(g=>g.poId===o.id))continue;const v=sup[o.vendorId]||(sup[o.vendorId]={n:0,acc:0,rej:0,rejV:0,bad:0,ord:0});if(!S.grns.some(g=>g.poId===o.id))continue;v.ord=(v.ord||0)+o.lines.reduce((s,l)=>s+l.q,0);v.short=(v.short||0)+o.lines.reduce((s,l)=>s+(l.short||0),0);v.recT=(v.recT||0)+o.lines.reduce((s,l)=>s+l.rec,0)}
+ const rows=Object.entries(sup).map(([id,v])=>`<tr><td>${esc(pn(id))}</td><td class="ra">${v.n}</td><td class="ra">${r3(v.ord||0)}</td><td class="ra">${r3(v.recT||0)}</td><td class="ra">${r3(v.short||0)}</td><td class="ra ${v.rej?'low':''}">${r3(v.rej)}</td><td class="ra">${v.ord?Math.round(100*(v.recT||0)/v.ord)+'%':''}</td><td class="ra">${(v.recT||0)+v.rej>0?Math.round(100*v.rej/((v.recT||0)+v.rej))+'%':''}</td><td class="ra">${v.bad}</td></tr>`).join('');
+ const list=S.grns.slice().sort((a,b)=>b.t-a.t).slice(0,100).map(g=>`<tr><td>${esc(g.no)}</td><td>${g.date}</td><td>${esc(g.po)}</td><td>${esc(pn(g.vendorId))}</td><td>${esc(g.dn||'')}</td><td class="ra">${r3(g.lines.reduce((s,l)=>s+l.acc,0))}</td><td class="ra ${g.lines.some(l=>l.rej>0)?'low':''}">${r3(g.lines.reduce((s,l)=>s+l.rej,0))}</td><td class="ra"><button class="b2 sm" onclick="grnView('${g.id}')">View</button></td></tr>`).join('');
+ modal(`<h3>Receiving report</h3><h4>By supplier</h4><div class="tw"><table><tr><th>Supplier</th><th class="ra">GRNs</th><th class="ra">Ordered</th><th class="ra">Received</th><th class="ra">Closed short</th><th class="ra">Rejected</th><th class="ra">Fill rate</th><th class="ra">Reject rate</th><th class="ra">GRNs with problems</th></tr>${rows||'<tr><td colspan="9" class="mu">No goods received notes yet.</td></tr>'}</table></div><h4>Goods received notes</h4><div class="tw" style="max-height:35vh;overflow:auto"><table><tr><th>GRN</th><th>Date</th><th>Order</th><th>Supplier</th><th>Delivery note</th><th class="ra">Accepted</th><th class="ra">Rejected</th><th></th></tr>${list||'<tr><td colspan="8" class="mu">None.</td></tr>'}</table></div><p class="mu">Fill rate = received ÷ ordered on orders that have a GRN. Reject rate = rejected ÷ (received + rejected).</p><div class="ac"><button class="b2" onclick="closeM()">Close</button></div>`,true)}
+window.grnReport=grnReport;
+window.grnView=id=>{const g=getById('grns',id);if(!g)return;const body=`<h3>Goods received note ${esc(g.no)}</h3><p>Order ${esc(g.po)} · ${esc(pn(g.vendorId))} · ${g.date}<br>Supplier delivery note: <b>${esc(g.dn||'not given')}</b>${g.driver?' · Driver '+esc(g.driver):''}${g.vehicle?' · Vehicle '+esc(g.vehicle):''}${g.note?'<br>Note: '+esc(g.note):''}</p><table style="width:100%;border-collapse:collapse" border="1" cellpadding="4"><tr><th>Product</th><th>Ordered</th><th>Before</th><th>Accepted</th><th>Rejected</th><th>Reason</th><th>Lot</th></tr>${g.lines.map(l=>`<tr><td>${esc((getById('products',l.p)||{name:l.p}).name)}</td><td>${l.ord}</td><td>${l.prev}</td><td>${l.acc}</td><td>${l.rej}</td><td>${esc(l.why||'')}</td><td>${esc(l.lot||'')}</td></tr>`).join('')}</table><p>Received by: ${esc((S.users.find(u=>u.id===g.by)||{name:''}).name)}</p>`;
+ modal(body+`<div class="ac"><button class="b2" onclick="closeM()">Close</button><button onclick="printDoc(\`${body.replace(/`/g,'')}\`)">Print</button></div>`)};
+
+/* ============ counting: sessions, blind counts, ABC schedule, recounts, approval, accuracy ============ */
+/* A count session freezes the system quantity when it starts. Counters enter what they see (blind hides the system figure). On review the
+   differences show; a line can be sent for recount; every difference needs a reason; above the approval limit a second person must post it.
+   Posting adjusts stock by (counted - frozen system quantity), so sales made while counting are not lost. */
+if(!COLL.includes('csess'))COLL.push('csess');
+const CS_WHY=[['miscount','Earlier miscount or entry error'],['theft','Suspected theft or loss'],['damage','Damage or spoilage'],['receiving','Receiving error'],['unrecorded','Unrecorded sale or issue'],['other','Other']];
+const csLim=()=>Math.max(0,+S.settings.countLimit||0);
+function abcMap(){const since=addDays(today(),-90),v={};for(const m of S.moves){if(m.q>=0||m.date<since||!['sale','delivery','pick','pos'].includes(m.type))continue;v[m.p]=(v[m.p]||0)-m.q*(m.cost||(getById('products',m.p)||{}).cost||0)}
+ const arr=Object.entries(v).sort((a,b)=>b[1]-a[1]),tot=arr.reduce((s,x)=>s+x[1],0),map={};let run=0;for(const [p,x] of arr){run+=x;map[p]=run-x<tot*0.8?'A':run-x<tot*0.95?'B':'C'}return map}
+const CS_DAYS=()=>Object.assign({A:30,B:90,C:180},S.settings.abcDays||{});
+function lastCounted(){const m={};for(const c of S.csess)if(c.status==='posted'||c.status==='review')for(const l of c.lines)if(l.cnt!==null&&l.cnt!==undefined){const d=c.date;if(!m[l.p]||m[l.p]<d)m[l.p]=d}return m}
+function dueItems(){const abc=abcMap(),last=lastCounted(),D=CS_DAYS(),td=today(),out=new Set();
+ for(const p of S.products){if(pHidden(p))continue;const c=abc[p.id]||'C',l=last[p.id];if(!l||dayDiff(l,td)>=D[c])out.add(p.id)}return out}
+function csRows(locs,mode,n){const m=lotStock(cur()),rows=[],abc=mode&&mode.startsWith('abc')?abcMap():null,due=mode==='due'?dueItems():null,set=new Set(locs);
+ for(const k in m){const [l,p,lot]=k.split('|'),q=r3(m[k]);if(!set.has(l)||!q)continue;const pr=getById('products',p);if(!pr||pr.del)continue;
+  if(abc&&(abc[p]||'C')!==mode.slice(4))continue;if(due&&!due.has(p))continue;rows.push({p,lot,loc:l,sys:q})}
+ let out=rows.sort((a,b)=>prod(a.p).name.localeCompare(prod(b.p).name)||natCmp(a.loc,b.loc)||natCmp(a.lot,b.lot));
+ if(mode==='random'){const a=out.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}out=a.slice(0,Math.max(1,n||20))}
+ return out.map((r,i)=>Object.assign({id:i+1,cnt:null,by:'',t:0,hist:[],why:'',note:'',recount:false},r))}
+function csNew(){if(!need('stock.adjust'))return;const locs=S.locations.filter(l=>l.branchId===cur()&&!l.del&&!CONT.has(l.type)&&!['receiving','quarantine'].includes(l.type));
+ openForm('New count session',[{k:'loc',label:'Where',type:'select',opts:[['*','Everything in this branch']].concat(locs.map(l=>[l.id,l.name])),val:'*'},
+  {k:'mode',label:'Which items',type:'select',opts:[['all','All items'],['abcA','ABC class A (top sellers, 80% of value)'],['abcB','ABC class B'],['abcC','ABC class C'],['due','Only items due by the ABC schedule'],['random','Random sample']],val:'all'},
+  {k:'n',label:'How many (random sample only)',type:'number',val:20},{k:'blind',label:'Blind count (hide the system quantity from counters)',type:'select',opts:[['1','Yes, blind'],['0','No']],val:'1'}],o=>{
+  const ids=o.loc==='*'?locs.map(l=>l.id):[o.loc],lines=csRows(ids,o.mode,o.n);if(!lines.length)throw new Error('No stock found for that choice, so there is nothing to count.');if(lines.length>3000)throw new Error('That is '+lines.length+' lines. Count one location at a time (limit 3000).');
+  const c={id:nid('CS'),no:nextNo('CS'),branchId:cur(),date:today(),t:now(),by:U?U.id:'',byName:U?U.name:'',mode:o.mode,blind:o.blind==='1',locs:ids,status:'counting',lines,u:now()};S.csess.push(c);log('count session',c.no+' · '+lines.length+' lines'+(c.blind?' · blind':''));setTimeout(()=>csOpen(c.id),0)},'Start')}
+const csLineVal=l=>r2(((l.cnt===null||l.cnt===undefined)?0:r3(l.cnt-l.sys))*((getById('products',l.p)||{}).cost||0));
+function csOpen(id){const c=getById('csess',id);if(!c)return;const rev=c.status==='review',done=c.status==='posted'||c.status==='cancelled',hide=c.blind&&c.status==='counting',cc=can('v:cost');
+ window._csCur=id;
+ const rows=c.lines.slice(0,600).map((l,i)=>{const d=(l.cnt===null||l.cnt===undefined)?null:r3(l.cnt-l.sys),pr=getById('products',l.p)||{name:l.p};
+  return `<tr${l.recount?' style="background:#fff7ed"':''}><td>${esc(pr.name)}</td><td>${lotLabel(l.p,l.lot)}</td><td>${esc(locName(l.loc))}</td>${hide?'':`<td class="ra">${l.sys}</td>`}<td>${done||rev?(l.cnt===null||l.cnt===undefined?'—':l.cnt):`<input type="number" step="any" min="0" style="max-width:90px" data-i="${i}" value="${l.cnt===null||l.cnt===undefined?'':l.cnt}" onchange="_csSet(${i},this.value)">`}</td>${hide?'':`<td class="ra ${d?'low':''}">${d===null?'':(d>0?'+':'')+d}</td>${cc?`<td class="ra">${d?money(csLineVal(l)):''}</td>`:''}<td>${rev&&d?`<select onchange="_csWhy(${i},this.value)"><option value="">Reason…</option>${CS_WHY.map(x=>`<option value="${x[0]}" ${l.why===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select> <label style="white-space:nowrap"><input type="checkbox" style="width:auto" ${l.recount?'checked':''} onchange="_csRecount(${i},this.checked)"> recount</label>`:esc(l.why||'')}</td>`}<td class="mu">${l.hist.length?'was '+l.hist.join(', '):''}</td></tr>`}).join('');
+ const counted=c.lines.filter(l=>l.cnt!==null&&l.cnt!==undefined).length;
+ modal(`<h3>Count ${esc(c.no)} <span class="tag">${c.status}</span>${c.blind?' <span class="tag partial">blind</span>':''}</h3><p class="mu">${c.lines.length} lines · ${counted} counted · started ${c.date} by ${esc(c.byName)}${hide?'. The system quantity is hidden until you submit for review.':''}</p>
+ <div class="tw" style="max-height:50vh;overflow:auto"><table><tr><th>Item</th><th>Lot</th><th>Location</th>${hide?'':'<th class="ra">System</th>'}<th>Counted</th>${hide?'':`<th class="ra">Difference</th>${cc?'<th class="ra">Value</th>':''}<th>Reason</th>`}<th></th></tr>${rows}</table></div>${c.lines.length>600?'<p class="mu">First 600 lines shown.</p>':''}
+ <div class="ac"><button class="b2" onclick="closeM()">Close</button>${done?'':`<button class="b2" onclick="_csPrint()">Print sheet</button><button class="b2" onclick="_csAdd()">+ Unlisted item</button><button class="b2" style="color:var(--er)" onclick="_csCancel()">Cancel count</button>`}${c.status==='counting'?'<button onclick="_csSubmit()">Submit for review</button>':''}${rev?'<button class="b2" onclick="_csReopen()">Send recounts back</button><button onclick="_csPost()">Post adjustments</button>':''}</div>`,true)}
+window.csOpen=csOpen;
+const csCur=()=>getById('csess',window._csCur);
+window._csSet=(i,v)=>{const c=csCur();if(!c||c.status!=='counting')return;const l=c.lines[i];if(v===''){l.cnt=null;return}const x=+v;if(!(x>=0)||(prod(l.p).track==='serial'&&x>1)){alert('Enter 0 or a positive quantity'+(prod(l.p).track==='serial'?' (a serial number holds 0 or 1)':'')+'.');return}if(l.cnt!==null&&l.cnt!==undefined&&l.cnt!==x)l.hist.push(l.cnt);l.cnt=x;l.by=U?U.id:'';l.t=now();c.u=now();save()};
+window._csWhy=(i,v)=>{const c=csCur();c.lines[i].why=v;c.u=now();save()};window._csRecount=(i,on)=>{const c=csCur();c.lines[i].recount=on;c.u=now();save()};
+window._csPrint=()=>{const c=csCur();printDoc(docHTML('Count sheet '+esc(c.no),c.date,['Item','Lot','Location'].concat(c.blind?[]:['System']).concat(['Counted']),c.lines.map(l=>[esc(prod(l.p).name),lotLabel(l.p,l.lot),esc(locName(l.loc))].concat(c.blind?[]:[l.sys]).concat(['________']))))};
+window._csSubmit=()=>{const c=csCur();if(c.status!=='counting')return;const n=c.lines.filter(l=>l.cnt!==null&&l.cnt!==undefined).length;if(!n)return alert('Count at least one line first.');
+ if(n<c.lines.length&&!confirm((c.lines.length-n)+' line(s) were not counted and will be left unchanged. Submit anyway?'))return;c.status='review';c.submitBy=U?U.id:'';c.u=now();log('count submitted',c.no);save();csOpen(c.id)};
+window._csReopen=()=>{const c=csCur();const rc=c.lines.filter(l=>l.recount);if(!rc.length)return alert('Tick "recount" on the lines to send back.');rc.forEach(l=>{if(l.cnt!==null&&l.cnt!==undefined)l.hist.push(l.cnt);l.cnt=null;l.recount=false;l.why=''});c.status='counting';c.u=now();log('count recount requested',c.no+' · '+rc.length+' lines');save();csOpen(c.id)};
+window._csCancel=()=>{const c=csCur();if(!confirm('Cancel this count? Nothing will be adjusted.'))return;c.status='cancelled';c.u=now();log('count cancelled',c.no);save();closeM();render()};
+window._csAdd=()=>{const c=csCur();if(!c||c.status==='posted')return;openForm('Add an item that was not on the sheet',[{k:'p',label:'Product',type:'select',opts:prodOpts()},{k:'loc',label:'Location',type:'select',opts:locOpts(),val:c.locs[0]},{k:'lot',label:'Lot / serial (if tracked)'},{k:'cnt',label:'Quantity counted',type:'number',val:1}],o=>{
+  const lot=cleanLot(o.lot),pr=prod(o.p);if(tracked(o.p)&&!lot)throw new Error('Enter the lot or serial number for '+pr.name);if(!(o.cnt>=0))throw new Error('Enter the quantity counted');
+  if(lot&&!S.lots.some(z=>z.p===o.p&&z.no===lot))throw new Error('Lot '+lot+' does not exist yet. Receive it first.');
+  if(c.lines.some(l=>l.p===o.p&&l.loc===o.loc&&l.lot===lot))throw new Error('That item is already on the sheet.');
+  const sys=r3(lotStock(cur())[o.loc+'|'+o.p+'|'+lot]||0);c.lines.push({id:c.lines.length+1,p:o.p,lot,loc:o.loc,sys,cnt:o.cnt,by:U?U.id:'',t:now(),hist:[],why:'',note:'unlisted',recount:false});c.u=now();log('count unlisted item',c.no+' '+pr.name);setTimeout(()=>csOpen(c.id),0)},'Add')};
+window._csPost=()=>{if(!need('stock.adjust'))return;const c=csCur();if(!c||c.status!=='review')return;const L=c.lines.filter(l=>l.cnt!==null&&l.cnt!==undefined&&r3(l.cnt-l.sys)!==0);
+ if(c.lines.some(l=>l.recount))return alert('Some lines are marked for recount. Send them back first.');
+ const noWhy=L.find(l=>!l.why);if(noWhy)return alert('Choose a reason for every difference ('+prod(noWhy.p).name+' has none).');
+ const lim=csLim();if(lim>0){const big=L.filter(l=>Math.abs(csLineVal(l))>=lim);if(big.some(l=>l.by===(U&&U.id)||c.submitBy===(U&&U.id)))return alert('Differences of '+money(lim)+' or more must be posted by someone who did not count them or submit the count.')}
+ if(!L.length){c.status='posted';c.postedAt=now();c.u=now();log('count posted',c.no+' · no differences');save();return csOpen(c.id)}
+ const live=lotStock(cur());for(const l of L){const d=r3(l.cnt-l.sys);if(r3((live[l.loc+'|'+l.p+'|'+l.lot]||0)+d)<0)return alert(prod(l.p).name+' at '+locName(l.loc)+': stock has moved since the count started, so this adjustment would go below zero. Recount that line.')}
+ if(!confirm('Post '+L.length+' difference(s)? Stock and the ledger will be adjusted.'))return;
+ try{const byLoc={};L.forEach(l=>(byLoc[l.loc]=byLoc[l.loc]||[]).push({p:l.p,lot:l.lot,sys:l.sys,cnt:l.cnt}));const refs=[];for(const loc in byLoc)refs.push(postCount(loc,byLoc[loc]));
+  c.status='posted';c.postedAt=now();c.postedBy=U?U.id:'';c.refs=refs;c.u=now();log('count posted',c.no+' · '+L.length+' differences · '+refs.join(', '));save();csOpen(c.id);render()}catch(e){alert(e.message)}};
+/* accuracy over the last 365 days of posted counts */
+function countAccuracy(){const since=addDays(today(),-365);let n=0,ok=0,sysV=0,absV=0;const by={};
+ for(const c of S.csess){if(c.status!=='posted'||c.date<since)continue;for(const l of c.lines){if(l.cnt===null||l.cnt===undefined)continue;n++;const exact=r3(l.cnt-l.sys)===0;if(exact)ok++;const cost=(getById('products',l.p)||{}).cost||0;sysV+=l.sys*cost;absV+=Math.abs(l.cnt-l.sys)*cost;
+   if(l.by){const b=by[l.by]||(by[l.by]={n:0,ok:0});b.n++;if(exact)b.ok++}}}
+ return{lines:n,exact:ok,pct:n?Math.round(1000*ok/n)/10:null,valuePct:sysV>0?Math.round(1000*(1-Math.min(1,absV/sysV)))/10:null,by}}
+function countPage(){const A=countAccuracy(),cs=S.csess.filter(inS).sort((a,b)=>b.t-a.t),due=dueItems(),D=CS_DAYS(),abc=abcMap(),nA=[...Object.values(abc)].filter(x=>x==='A').length;
+ return `<h2>Inventory</h2>${ro()}<div class="tb">${B('stock.adjust','<button onclick="csNew()">+ New count</button>')}${B('stock.adjust','<button class="b2" onclick="countForm()">Quick count of one location</button>')}</div>
+ <div class="cards"><div class="card"><small>Count accuracy, 365 days (lines exact)</small><b>${A.pct===null?'n/a':A.pct+'%'}</b></div><div class="card"><small>Value accuracy</small><b>${A.valuePct===null?'n/a':A.valuePct+'%'}</b></div><div class="card"><small>Lines counted</small><b>${A.lines}</b></div><div class="card"><small>Items due for counting</small><b>${due.size}</b></div></div>
+ <p class="mu">Items are ranked by what they sold (value) in the last 90 days: A = the top 80% (${nA} items), B = the next 15%, C = the rest. Default schedule: A every ${D.A} days, B every ${D.B}, C every ${D.C}. Choose "Only items due" when starting a count. Accuracy counts only completed (posted) count sessions.</p>
+ ${can('settings.edit')?`<div class="tb"><label>Second person must post differences of at least (0 = off)<input id="cl_v" type="number" min="0" value="${csLim()}" style="max-width:120px"></label><button class="b2" onclick="S.settings.countLimit=Math.max(0,+$('#cl_v').value||0);save();render()">Save</button></div>`:''}
+ <div class="tw pn"><table><tr><th>Count</th><th>Date</th><th>Status</th><th class="ra">Lines</th><th class="ra">Counted</th><th class="ra">Differences</th><th>By</th><th></th></tr>${cs.map(c=>{const n=c.lines.filter(l=>l.cnt!==null&&l.cnt!==undefined).length,df=c.lines.filter(l=>l.cnt!==null&&l.cnt!==undefined&&r3(l.cnt-l.sys)!==0).length;return `<tr><td>${esc(c.no)}${c.blind?' <span class="tag partial">blind</span>':''}</td><td>${c.date}</td><td>${c.status}</td><td class="ra">${c.lines.length}</td><td class="ra">${n}</td><td class="ra">${c.status==='counting'&&c.blind?'':df}</td><td>${esc(c.byName)}</td><td class="ra"><button class="b2 sm" onclick="csOpen('${c.id}')">${c.status==='posted'||c.status==='cancelled'?'View':'Open'}</button></td></tr>`}).join('')||'<tr><td colspan="8" class="mu">No count sessions yet.</td></tr>'}</table></div>`}
+
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
 function code128(txt){const s=String(txt==null?'':txt).replace(/[^\x20-\x7e]/g,'');if(!s)return '';
@@ -2175,7 +2533,7 @@ function rqTab(){const L=S.preqs.filter(inS).filter(r=>match(r.no+r.byName+(r.no
 
 /* ============ alerts ============ */
 function alertsData(){const A=[],T=tot(),b=cur(),soon=addDays(today(),30);
- const low=S.products.filter(p=>p.reorder>0&&(T[p.id]||0)<=p.reorder);
+ const low=S.products.filter(p=>!pHidden(p)&&p.reorder>0&&(T[p.id]||0)<=p.reorder);
  {const ov=can('v:ops')?oversellData():[];if(ov.length)A.push({k:'ov',t:'Oversold items (stock below zero on the shop floor)',go:'ops',items:ov.map(d=>prod(d.p).name+' short by '+d.short)})}
  {const mt=can('v:ops')?S.tasks.filter(t=>inS(t)&&taskOpen(t)&&taskMine(t)&&t.due<=today()):[];if(mt.length)A.push({k:'tk',t:'My tasks due or overdue',go:'ops',items:mt.map(t=>t.no+' — '+t.title+' — due '+t.due)})}
  if(can('v:stock')&&low.length)A.push({k:'low',t:'Low stock',go:'stock',items:low.map(p=>p.name+' — '+r3(T[p.id]||0)+' left (reorder at '+p.reorder+')')});
@@ -2209,7 +2567,7 @@ function poPage(){const tabs=[['orders','RFQs &amp; orders'],['reqs','Requests']
  if(ptab==='orders'){
   const allO=S.po.filter(o=>inS(o)&&match(o.no+pn(o.vendorId))).sort((a,b)=>b.t-a.t),rows=allO.slice(0,docLim).map(o=>{const on=['draft','awaiting','cancelled'].includes(o.status),ord=o.lines.reduce((a,l)=>a+l.q,0),rc=o.lines.reduce((a,l)=>a+l.rec,0),bl=o.lines.reduce((a,l)=>a+l.billed,0);
    return `<tr><td>${o.no}</td><td>${o.date}</td><td>${esc(pn(o.vendorId))}</td><td>${money(poTotal(o))}</td><td><span class="tag ${o.status}">${PSTAT[o.status]||o.status}</span>${o.apprBy?`<br><small class="mu">approved by ${esc(o.apprBy)}</small>`:''}</td><td>${on?'<span class="mu">—</span>':r3(rc)+' / '+r3(ord)+' received<br><small class="mu">'+r3(bl)+' billed</small>'}</td>${xc('po',o)}<td class="ra">${poActions(o)}</td></tr>`}).join('');
-  body=`<div class="tb">${search('Search order or vendor')}${B('po.create',`<button onclick="docForm('po')">+ RFQ / purchase order</button>`)}${dxRange()}<button class="b2" onclick="exportDocs('po')">Export CSV</button>${B('po.create',`<button class="b2" onclick="impOpen('rfq')">Import RFQs</button>`)}</div><div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>Vendor</th><th>Total</th><th>Status</th><th>Received / billed</th>${xh('po')}<th></th></tr>${rows||'<tr><td colspan="7" class="mu">No purchase orders.</td></tr>'}</table>${docMore(allO.length,'orders')}</div>
+  body=`<div class="tb">${search('Search order or vendor')}${B('po.create',`<button onclick="docForm('po')">+ RFQ / purchase order</button>`)}${dxRange()}<button class="b2" onclick="exportDocs('po')">Export CSV</button><button class="b2" onclick="grnReport()">Receiving report</button>${B('po.create',`<button class="b2" onclick="impOpen('rfq')">Import RFQs</button>`)}</div><div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>Vendor</th><th>Total</th><th>Status</th><th>Received / billed</th>${xh('po')}<th></th></tr>${rows||'<tr><td colspan="7" class="mu">No purchase orders.</td></tr>'}</table>${docMore(allO.length,'orders')}</div>
   <p class="mu">Flow: RFQ → Confirm (above ${S.settings.poApprove?money(S.settings.poApprove):'the approval limit, if you set one in Settings,'} a manager approves) → Receive → Create bill (matched against what was ordered and received) → pay under Accounting → Payables. Faulty goods go back under Returns → Return to vendor.</p>`}
  if(ptab==='reqs')body=rqTab();
  if(ptab==='compare')body=pcTab();
@@ -2309,7 +2667,7 @@ function posPage(){const ss=curSess();
   return `<h2>Point of Sale</h2><div class="pn"><h3>No open session</h3><p class="mu">Count the cash in the drawer, then open a session to start selling.</p>${can('pos.session')?`<div class="fg"><label>Cash in drawer now<input id="ses_f" type="number" step="any" value="${last?last.counted:0}"></label><label>Note (optional)<input id="ses_n"></label></div>${last?`<p class="mu">Last session ${last.no} closed with ${money(last.counted)} counted.</p>`:''}<div class="ac"><button onclick="openSess()">Open session</button></div>`:'<p>Ask a cashier or manager with session rights to open one.</p>'}</div>${heldPanel()}${sessPanel()}`}
  const shop=locOf('shop'),idx=stockIdx(cur()),c=calc(),custs=S.partners.filter(p=>p.type!=='vendor'),isC=cust&&cust!=='P_walkin'&&S.settings.loyOn,bal=isC?ptBal(cust):0,canD=can('pos.disc');
  const bar=ss?`<div class="pn" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between"><span><b>${ss.no}</b> · opened ${new Date(ss.openT).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} by ${esc(ss.openByName||'')}</span><span>${B('pos.session',`<button class="b2 sm" onclick="cashMoveForm()">Cash in / out</button> <button class="b2 sm" onclick="sessReport('${ss.id}')">Report</button> <button class="sm" onclick="closeSessForm()">Close session</button>`)}</span></div>`:'';
- const items=firstN(S.products,p=>match(p.sku+p.name+(p.barcode||'')),60).map(p=>`<div class="tile" onclick="chooseCart('${p.id}')">${avatar(p.name)}<b>${esc(p.name)}</b><span class="pr">${money(p.price)}</span><small>${shop?+(idx[shop.id+'|'+p.id]||0).toFixed(2):0} on shelf</small></div>`).join('');
+ const items=firstN(S.products,p=>!pHidden(p)&&match(p.sku+p.name+(p.barcode||'')),60).map(p=>`<div class="tile" onclick="chooseCart('${p.id}')">${avatar(p.name)}<b>${esc(p.name)}</b><span class="pr">${money(p.price)}</span><small>${shop?+(idx[shop.id+'|'+p.id]||0).toFixed(2):0} on shelf</small></div>`).join('');
  const recent=S.sales.filter(s=>s.branchId===cur()).sort((a,b)=>b.t-a.t).slice(0,8).map(s=>`<tr><td>${s.no}</td><td>${new Date(s.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</td><td>${money(s.total)}</td><td class="ra"><button class="b2 sm" onclick="receipt('${s.id}')">Reprint</button> ${B('return.make',`<button class="b2 sm" onclick="retForm('sale','${s.id}')">Return</button>`)}</td></tr>`).join('');
  return `<h2>Point of Sale</h2>${bar}<div class="pos"><div><div class="tb"><input id="q" placeholder="Search or scan barcode, press Enter" value="${esc(q)}" oninput="setQ(this.value)" onkeydown="if(event.key==='Enter')scanQ(this.value)"></div><div class="grid">${items||'<span class="mu">No products found.</span>'}</div>
  ${heldPanel()}<div class="pn" style="margin-top:14px"><h3>Recent sales</h3><div class="tw"><table>${recent||'<tr><td class="mu">None yet</td></tr>'}</table></div></div></div>
@@ -2376,7 +2734,7 @@ function suggest(p){const c=priceCost(p),has=p.mk!==undefined&&p.mk!=='';
  const piece=has&&c>0?mkPrice(c,1,p.mk):p.price,packs=packsOf(p).map(k=>({n:k.n,mk:k.mk,old:k.price,price:c>0&&k.mk!==''&&k.mk!==undefined?mkPrice(c,k.n,k.mk):k.price}));
  return{c,piece,packs,changed:piece!==p.price||packs.some(k=>k.price!==k.old)}}
 function purchasedIds(){const s=new Set();for(const x of S.moves)if(x.type==='receipt'&&inS(x)&&inR(x.date,prF,prT))s.add(x.p);return s}
-function pricingRows(){const ids=(prF||prT)?purchasedIds():null;return S.products.filter(p=>(!ids||ids.has(p.id))&&match(p.sku+p.name+(p.barcode||'')))}
+function pricingRows(){const ids=(prF||prT)?purchasedIds():null;return S.products.filter(p=>!p.del&&(!ids||ids.has(p.id))&&match(p.sku+p.name+(p.barcode||'')))}
 function pricingPage(){const L=pricingRows();
  const rows=L.map(p=>{const s=suggest(p),mk=p.mk??mkOf(s.c,1,p.price);
   const packs=s.packs.map(k=>`Pack of ${k.n}: ${k.mk}% → <b>${money(k.old)}</b>${k.price!==k.old?` <span class="low">new ${money(k.price)}</span>`:''}`).join('<br>')||'<span class="mu">none</span>';
@@ -2387,18 +2745,20 @@ function pricingPage(){const L=pricingRows();
  <div class="tw pn"><table><tr><th></th><th>Internal ref.</th><th>Barcode</th><th>Product</th><th>Cost</th><th>Piece markup</th><th>Piece price</th><th>Packs</th><th></th></tr>${rows||'<tr><td colspan="9" class="mu">No products for this filter.</td></tr>'}</table></div>`}
 function priceApply(){if(!need('prod.edit'))return;const ids=$$('.prk:checked').map(i=>i.dataset.id);if(!ids.length)return alert('Tick at least one product with a new price.');
  if(!confirm('Apply new prices to '+ids.length+' product(s)?'))return;
- ids.forEach(id=>{const p=getById('products',id),s=suggest(p);log('price change',p.sku+' piece '+p.price+' → '+s.piece+s.packs.map(k=>', pack '+k.n+' '+k.old+' → '+k.price).join(''));p.price=s.piece;p.packs=s.packs.map(k=>({n:k.n,mk:k.mk,price:k.price}));touch(p)});save();render()}
+ ids.forEach(id=>{const p=getById('products',id),s=suggest(p);log('price change',p.sku+' piece '+p.price+' → '+s.piece+s.packs.map(k=>', pack '+k.n+' '+k.old+' → '+k.price).join(''));p.price=s.piece;{const oldK=p.packs||[];p.packs=s.packs.map(k=>{const o=oldK.find(x=>x.n===k.n)||{};return Object.assign({},o,{n:k.n,mk:k.mk,price:k.price})})}touch(p)});save();render()}
 function priceForm(id){if(!need('prod.edit'))return;const p=getById('products',id),c=priceCost(p);
- const row=k=>`<tr><td><input class="pn_" type="number" min="2" step="1" value="${k?k.n:''}" oninput="prCalc(this,'mk')"></td><td><input class="pm_" type="number" step="any" value="${k?k.mk:''}" oninput="prCalc(this,'mk')"></td><td><input class="pp_" type="number" step="any" value="${k?k.price:''}" oninput="prCalc(this,'price')"></td><td><button class="b2 sm" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
+ const row=k=>`<tr><td><input class="pnm_" placeholder="e.g. Carton" value="${k?esc(k.name||''):''}" style="width:90px"></td><td><input class="pn_" type="number" min="2" step="1" value="${k?k.n:''}" oninput="prCalc(this,'mk')"></td><td><input class="pm_" type="number" step="any" value="${k?k.mk:''}" oninput="prCalc(this,'mk')"></td><td><input class="pp_" type="number" step="any" value="${k?k.price:''}" oninput="prCalc(this,'price')"></td><td><input class="pbc_" placeholder="pack barcode" value="${k?esc(k.barcode||''):''}" style="width:130px"></td><td><button class="b2 sm" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
  window.prCalc=(el,from)=>{const t=el.closest('tr'),c=+$('#pc_').value,n=t.dataset.piece?1:+t.querySelector('.pn_').value,m=t.querySelector('.pm_'),v=t.querySelector('.pp_');if(!(c>0&&n>0))return;
   if(from==='mk'){if(m.value!=='')v.value=mkPrice(c,n,+m.value)}else if(v.value!=='')m.value=mkOf(c,n,+v.value)};
  window.prCost=()=>$$('#pf tr').forEach(t=>{const m=t.querySelector('.pm_');if(m)prCalc(m,'mk')});
  window._addPk=()=>$('#pf').insertAdjacentHTML('beforeend',row());
  window._okPr=()=>{const cost=+$('#pc_').value,first=$('#pf tr[data-piece]'),price=r2(+first.querySelector('.pp_').value),mk=first.querySelector('.pm_').value;
-  const packs=$$('#pf tr').filter(t=>!t.dataset.piece&&t.querySelector('.pn_')&&t.querySelector('.pn_').value!=='').map(t=>({n:+t.querySelector('.pn_').value,mk:t.querySelector('.pm_').value===''?'':+t.querySelector('.pm_').value,price:r2(+t.querySelector('.pp_').value)}));
+  const packs=$$('#pf tr').filter(t=>!t.dataset.piece&&t.querySelector('.pn_')&&t.querySelector('.pn_').value!=='').map(t=>({n:+t.querySelector('.pn_').value,mk:t.querySelector('.pm_').value===''?'':+t.querySelector('.pm_').value,price:r2(+t.querySelector('.pp_').value),name:t.querySelector('.pnm_').value.trim(),barcode:t.querySelector('.pbc_').value.trim()}));
   const err=checkPrices(cost,price,packs);if(err)return alert(err);
+  const bcs=[p.barcode].concat((p.barcodes||[]).map(b=>b.code),packs.map(k=>k.barcode)).filter(Boolean),bc=bcCheckProduct(p.id,bcs);if(bc.err)return alert(bc.err);
+  if(bc.warn.length&&!confirm('The check digit looks wrong for: '+bc.warn.join(', ')+'. Save anyway?'))return;scanBust();
   setPrices(p,cost,mk===''?'':+mk,price,packs);closeM();save();render()};
- modal(`<h3>Prices · ${esc(p.name)}</h3><div class="fg"><label>Cost per piece<input id="pc_" type="number" step="any" value="${c}" oninput="prCost()"></label></div><div class="tw"><table id="pf"><tr><th>Units in pack</th><th>Markup %</th><th>Selling price</th><th></th></tr><tr data-piece="1"><td>1 (piece)</td><td><input class="pm_" type="number" step="any" value="${p.mk??mkOf(c,1,p.price)}" oninput="prCalc(this,'mk')"></td><td><input class="pp_" type="number" step="any" value="${p.price}" oninput="prCalc(this,'price')"></td><td></td></tr>${packsOf(p).map(row).join('')}</table></div><button class="b2 sm" onclick="_addPk()">+ Pack size</button><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okPr()">Save prices</button></div>`,true)}
+ modal(`<h3>Prices · ${esc(p.name)}</h3><div class="fg"><label>Cost per piece<input id="pc_" type="number" step="any" value="${c}" oninput="prCost()"></label></div><div class="tw"><table id="pf"><tr><th>Pack name</th><th>Units in pack</th><th>Markup %</th><th>Selling price</th><th>Pack barcode</th><th></th></tr><tr data-piece="1"><td></td><td>1 (piece)</td><td><input class="pm_" type="number" step="any" value="${p.mk??mkOf(c,1,p.price)}" oninput="prCalc(this,'mk')"></td><td><input class="pp_" type="number" step="any" value="${p.price}" oninput="prCalc(this,'price')"></td><td></td><td></td></tr>${packsOf(p).map(row).join('')}</table></div><button class="b2 sm" onclick="_addPk()">+ Pack size</button><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okPr()">Save prices</button></div>`,true)}
 function checkPrices(cost,price,packs){if(!(cost>=0))return 'Cost must be 0 or more';if(!(price>0))return 'Piece price must be above 0';
  const seen=new Set();for(const k of packs){if(!(Number.isInteger(k.n)&&k.n>=2))return 'Pack size must be a whole number, 2 or more';if(seen.has(k.n))return 'Pack of '+k.n+' is listed twice';seen.add(k.n);if(!(k.price>0))return 'Pack of '+k.n+' needs a price or markup'}return ''}
 function setPrices(p,cost,mk,price,packs){log('price change',p.sku+' piece '+p.price+' → '+price+(packs.length?' · packs '+packs.map(k=>k.n+'='+k.price).join(', '):''));
@@ -2444,7 +2804,7 @@ function priceImportPreview(text){const {out,errs}=planImport(text);
 /* ---------- POS: choose piece or pack ---------- */
 function chooseCart(id){const p=getById('products',id);if(!packsOf(p).length)return addCart(id);
  const opt=(n,price,label)=>`<button class="b2" style="display:flex;justify-content:space-between;width:100%;margin-bottom:8px" onclick="pickPack('${p.id}',${n})"><span>${label}</span><span><b>${money(price)}</b> <small class="mu">${money(r2(price*(1+tx(p)/100)))} with VAT</small></span></button>`;
- modal(`<h3>${esc(p.name)}</h3>${opt(1,p.price,'Piece')}${packsOf(p).map(k=>opt(k.n,k.price,'Pack of '+k.n)).join('')}<div class="ac"><button class="b2" onclick="closeM()">Cancel</button></div>`)}
+ modal(`<h3>${esc(p.name)}</h3>${opt(1,p.price,'Piece')}${packsOf(p).map(k=>opt(k.n,k.price,k.name?esc(k.name)+' ('+k.n+' '+esc(p.uom)+')':'Pack of '+k.n)).join('')}<div class="ac"><button class="b2" onclick="closeM()">Cancel</button></div>`)}
 function pickPack(id,n){closeM();addCart(id,n>1?n:0);$('#q')?.focus()}
 const lineName=l=>esc(prod(l.p).name)+((l.n||l.pk)?' <small class="mu">pack of '+(l.n||l.pk)+'</small>':'');
 const cartUnits=l=>r3(l.q*(l.n||1));
@@ -2461,10 +2821,10 @@ function settingsPage(){const s=S.settings,A=can('settings.edit'),Um=can('users.
  <label>Value of 1 point (currency)<input id="s_lv" type="number" step="any" value="${s.loyVal}"></label><label>Minimum points to redeem<input id="s_lm" type="number" value="${s.loyMin}"></label><label>Max % of a sale payable by points<input id="s_lx" type="number" value="${s.loyMax}"></label><label>Purchase orders above this amount need approval (0 = off)<input id="s_pa" type="number" step="any" value="${s.poApprove||0}"></label><label>Bill price tolerance vs order (%)<input id="s_mt" type="number" step="any" value="${s.matchTol||0}"></label><label>POS needs an open session to sell<select id="s_ps">${yn(s.posSess!==false)}</select></label></div><div class="ac"><button onclick="saveSet()">Save</button></div></div>`:''}
  ${Um?`<div class="pn"><h3>Users &amp; roles</h3><div class="tb"><button onclick="userForm()">+ User</button></div><div class="tw"><table><tr><th>Name</th><th>Username</th><th>Department / role</th><th>Branch</th><th>Status</th><th></th></tr>${S.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${ROLES[u.role]?ROLES[u.role].label:u.role}</td><td>${u.branchId==='ALL'?'All':esc((br(u.branchId)||{name:'?'}).name)}</td><td>${u.active===false?'<span class="tag">disabled</span>':'active'}</td><td class="ra"><button class="b2 sm" onclick="userForm('${u.id}')">Edit</button>${CLOUD&&u.id!==U.id?` <button class="b2 sm" onclick="resetPwForm('${u.id}')">Reset password</button>`:''}</td></tr>`).join('')}</table></div><details style="margin-top:10px"><summary><b>What each role can do</b></summary><div class="tw"><table><tr><th>Role</th><th>What it is for</th></tr>${Object.keys(ROLES).map(k=>`<tr><td>${esc(ROLES[k].label)}</td><td>${esc(ROLE_NOTE[k]||'')}</td></tr>`).join('')}</table></div><p class="mu">One role per user. A role that is not listed for a screen cannot open it, and the database refuses what the role may not change.</p></details>
  <p class="mu">Roles: Administrator (everything), Manager (everything except users/settings; approves discounts and refunds), Purchasing, Warehouse / Logistics, Sales / POS, Accounts.</p></div>`:''}
- ${A?`<div class="pn"><h3>Branches &amp; locations</h3><p class="mu">${S.branches.length} branch(es). This branch has ${S.locations.filter(l=>l.branchId===cur()).length} locations.</p><div class="tb"><button class="b2" onclick="branchForm()">+ Branch</button><button class="b2" onclick="locForm()">+ Locations (bulk)</button></div></div>`:''}
+ ${A?`<div class="pn"><h3>Branches &amp; locations</h3><p class="mu">${S.branches.length} branch(es). This branch has ${S.locations.filter(l=>l.branchId===cur()).length} locations.</p><div class="tb"><button class="b2" onclick="branchForm()">+ Branch</button><button class="b2" onclick="locForm()">+ Locations (bulk)</button><button class="b2" onclick="locMgr()">Warehouse layout</button></div></div>`:''}
  ${can('sync')?`<div class="pn"><h3>Branch sync (no internet needed)</h3><p class="mu">Each branch works offline on its own device. Export a sync file from each branch, import it on head office (or any branch), then export from there and import back. Records merge by ID, so importing twice is safe. Users, loyalty points and returns sync too.</p>
  <div class="tb"><button onclick="exportSync()">Export sync file</button><button class="b2" onclick="importSync()">Import sync file</button></div></div>
- ${A&&CLOUD?arcPanel():''}<div class="pn"><h3>Backup</h3><div class="tb"><button class="b2" onclick="dl('aso-tech-backup-'+today()+'.json',JSON.stringify(S))">Download full backup</button>${A?'<button class="b2" onclick="restore()">Restore backup</button><button class="b2" style="color:var(--er)" onclick="resetAll()">Erase everything</button>':''}</div></div>`:''}
+ ${can('prod.edit')?rulesPanel():''}${can('settings.edit')?grnPanel():''}${A&&CLOUD?arcPanel():''}<div class="pn"><h3>Backup</h3><div class="tb"><button class="b2" onclick="dl('aso-tech-backup-'+today()+'.json',JSON.stringify(S))">Download full backup</button>${A?'<button class="b2" onclick="restore()">Restore backup</button><button class="b2" style="color:var(--er)" onclick="resetAll()">Erase everything</button>':''}</div></div>`:''}
  ${can('audit')?`<div class="pn"><h3>Audit log (latest 80)</h3><div class="tw"><table><tr><th>When</th><th>User</th><th>Action</th><th>Detail</th></tr>${S.audit.filter(inS).sort((a,b)=>b.t-a.t).slice(0,80).map(a=>`<tr><td>${new Date(a.t).toLocaleString()}</td><td>${esc(a.user)}</td><td>${esc(a.act)}</td><td>${esc(a.detail)}</td></tr>`).join('')}</table></div></div>`:''}`}
 function saveSet(){if(!need('settings.edit'))return;const s=S.settings,n=id=>+$('#'+id).value||0;
  s.company=$('#s_co').value||'ASO-TECH SERVICES';s.currency=$('#s_cur').value;s.taxRate=n('s_tax');s.maxDisc=n('s_md');s.refundAbove=n('s_ra');s.lockMin=n('s_lk');s.loyOn=$('#s_lo').value==='y';s.loyPer=n('s_lp');s.loyAmt=n('s_la')||100;s.loyVal=n('s_lv')||1;s.loyMin=n('s_lm');s.loyMax=n('s_lx');s.poApprove=n('s_pa');s.matchTol=n('s_mt');s.posSess=$('#s_ps').value==='y';
