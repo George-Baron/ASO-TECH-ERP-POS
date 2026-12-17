@@ -105,7 +105,7 @@ const _nf=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFracti
 const money=n=>(S.settings.currency||'')+_nf.format(+n||0);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const now=()=>Date.now();
-let S=null,U=null,page='dash',acct='journal',rtab='cust',cart=[],disc=0,cust='',redeem=0,apprU=null,q='';
+let S=null,U=null,page='dash',acct='journal',rtab='cust',cart=[],disc=0,cust='',redeem=0,apprU=null,q='',coupon='';
 const cur=()=>S.settings.branchId;
 const scope=()=>can('scope.all')?(S.settings.scope||cur()):cur();
 const inSc=(bid,s)=>s==='ALL'||bid===s||(typeof s==='string'&&s.startsWith('CO:')&&((getById('branches',bid)||{}).companyId||'~')===s.slice(3));
@@ -176,7 +176,7 @@ function mkUser(name,username,role,branchId,pw){const salt=Math.random().toStrin
 /* ============ roles & permissions ============ */
 const ROLES={
  admin:{label:'Administrator',p:['*']},
- manager:{label:'Manager',p:['v:dash','v:pos','v:po','v:stock','v:dos','v:ret','v:prods','v:partners','v:acct','v:set','scope.all','sync','audit','pos.sell','pos.disc','pos.disc.high','po.create','po.receive','bill.create','pay','stock.move','xfer','stock.adjust','v:quotes','v:sales','do.create','do.pick','do.load','do.deliver','prod.edit','partner.edit','return.make','return.approve','return.vendor','je.manual','loyalty.adjust','putaway.edit','landed.cost','po.approve','vendor.price','bill.override','pos.session','period.close']},
+ manager:{label:'Manager',p:['v:dash','stock.approve','v:web','v:pos','v:po','v:stock','v:dos','v:ret','v:prods','v:partners','v:acct','v:set','scope.all','sync','audit','pos.sell','pos.disc','pos.disc.high','po.create','po.receive','bill.create','pay','stock.move','xfer','stock.adjust','v:quotes','v:sales','do.create','do.pick','do.load','do.deliver','prod.edit','partner.edit','return.make','return.approve','return.vendor','je.manual','loyalty.adjust','putaway.edit','landed.cost','po.approve','vendor.price','bill.override','pos.session','period.close']},
  purchasing:{label:'Purchasing',p:['v:dash','v:po','v:stock','v:prods','v:partners','v:ret','po.create','bill.create','landed.cost','vendor.price','prod.edit','partner.edit','return.vendor']},
  warehouse:{label:'Warehouse / Logistics',p:['v:dash','v:stock','v:po','v:dos','v:ret','v:prods','po.receive','stock.move','xfer','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','return.vendor']},
  sales:{label:'Sales / POS',p:['v:dash','v:pos','v:dos','v:ret','v:prods','v:partners','pos.sell','pos.disc','pos.session','v:quotes','v:sales','do.create','partner.edit','return.make']},
@@ -225,7 +225,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 addEventListener('pagehide',()=>{if(S)persist(true)});
 
 /* ============ seed & migration ============ */
-const ACCTS=[['1000','Cash','asset'],['1010','Bank','asset'],['1100','Accounts Receivable','asset'],['1200','Inventory','asset'],['1250','Inventory in Transit','asset'],['1300','VAT Input (recoverable)','asset'],['2100','Accounts Payable','liability'],['2110','Goods Received Not Invoiced','liability'],['2200','VAT Output (payable)','liability'],['3000','Owner Equity','equity'],['4000','Sales Revenue','income'],['4010','Sales Discounts','income'],['4020','Sales Returns & Refunds','income'],['5000','Cost of Goods Sold','expense'],['5100','Inventory Adjustments','expense'],['5200','Purchase Price Variance','expense'],['5300','Cash Over / Short','expense'],['6000','General Expenses','expense'],['1500','Fixed Assets (cost)','asset'],['1510','Accumulated Depreciation','asset'],['3100','Retained Earnings','equity'],['5400','FX Gain / Loss','expense'],['6100','Depreciation Expense','expense'],['6200','Gain / Loss on Asset Disposal','expense'],['6300','Bank Charges','expense'],['6010','Rent','expense'],['6020','Salaries & Wages','expense'],['6030','Utilities (power, water, internet)','expense'],['6040','Transport & Fuel','expense'],['6050','Repairs & Maintenance','expense'],['6060','Marketing & Advertising','expense'],['6070','Office & Supplies','expense']];
+const ACCTS=[['1000','Cash','asset'],['1010','Bank','asset'],['1100','Accounts Receivable','asset'],['1200','Inventory','asset'],['1250','Inventory in Transit','asset'],['1300','VAT Input (recoverable)','asset'],['2100','Accounts Payable','liability'],['2110','Goods Received Not Invoiced','liability'],['2200','VAT Output (payable)','liability'],['2300','Gift Card Liability','liability'],['4030','Delivery Fees','income'],['3000','Owner Equity','equity'],['4000','Sales Revenue','income'],['4010','Sales Discounts','income'],['4020','Sales Returns & Refunds','income'],['5000','Cost of Goods Sold','expense'],['5100','Inventory Adjustments','expense'],['5200','Purchase Price Variance','expense'],['5300','Cash Over / Short','expense'],['6000','General Expenses','expense'],['1500','Fixed Assets (cost)','asset'],['1510','Accumulated Depreciation','asset'],['3100','Retained Earnings','equity'],['5400','FX Gain / Loss','expense'],['6100','Depreciation Expense','expense'],['6200','Gain / Loss on Asset Disposal','expense'],['6300','Bank Charges','expense'],['6010','Rent','expense'],['6020','Salaries & Wages','expense'],['6030','Utilities (power, water, internet)','expense'],['6040','Transport & Fuel','expense'],['6050','Repairs & Maintenance','expense'],['6060','Marketing & Advertising','expense'],['6070','Office & Supplies','expense']];
 const DEFS={loyOn:true,loyPer:1,loyAmt:100,loyVal:1,loyMin:50,loyMax:50,maxDisc:10,refundAbove:20000,lockMin:15,poApprove:0,matchTol:2,posSess:true,termsDays:30,fyStart:1,baseCode:'NGN'};
 function addLoc(L,b,name,type){const id='L_'+b+'_'+name.replace(/\W/g,'');if(!L.find(x=>x.id===id))L.push({id,branchId:b,name,type,u:now()})}
 function seed(){const b='B1',L=[];
@@ -240,7 +240,7 @@ function migrate(){COLL.forEach(c=>S[c]=S[c]||[]);S.seq=S.seq||{};S.settings=Obj
  S.accounts.forEach(a=>{if(a.bank===undefined&&(a.id==='1000'||a.id==='1010'))a.bank=true})}
 
 /* ============ shell ============ */
-const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
+const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['web','Online store'],['work','Worker mode'],['vouch','Coupons & gifts'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['set','Settings']];
 const IC={
 wms:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',proj:'<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="16" height="4" rx="1"/>',bi:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',crm:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-4"/>',hr:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/>',
 mfg:'<path d="M2 20h20V10l-6 4V10l-6 4V4H6v16"/>',qm:'<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
@@ -248,6 +248,9 @@ ops:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
 dash:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
 pos:'<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
 po:'<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+vouch:'<path d="M3 8h18v4H3zM12 8v13M5 12v9h14v-9M8 8a2.5 2.5 0 1 1 4-2 2.5 2.5 0 1 1 4 2"/>',
+work:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+web:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
 stock:'<path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/>',
 dos:'<rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
 ret:'<path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L1 10"/>',
@@ -283,7 +286,7 @@ function render(){
  if(!S.users.length){shell();$('#main').innerHTML=setupPage();return}
  if(!U){shell();$('#main').innerHTML=loginPage();return}
  if(!can('v:'+page))page=homePage();
- shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
+ shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,web:webPage,work:workPage,vouch:vouchPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
 const ro=()=>scope()==='ALL'||scope().startsWith('CO:')?'<p class="mu">Viewing '+(scope()==='ALL'?'all branches':'a whole company')+'. Actions are recorded for this device\'s branch.</p>':'';
 const search=ph=>`<input id="q" placeholder="${ph||'Search…'}" value="${esc(q)}" oninput="setQ(this.value)">`;
 const firstN=(arr,f,n)=>{const o=[];for(let i=0;i<arr.length&&o.length<n;i++)if(f(arr[i]))o.push(arr[i]);return o};
@@ -694,17 +697,18 @@ function cancelDO(id){const d=getById('dos',id);if(!d||!['draft','picked','loade
  d.picks=[];d.status='cancelled';touch(d);log('delivery cancelled',d.no);save();render()}
 function printInv(id){const i=getById('invoices',id),d=getById('dos',i.doId),L=i.lines||(d&&d.lines)||[],c=getById('partners',i.custId)||{};
  printDoc(docHTML('Invoice '+i.no,`${esc(br(i.branchId).name)}<br>Customer: ${esc(pn(i.custId))}${c.phone?' · '+esc(c.phone):''}<br>Date: ${i.date}${d?' · Delivery '+d.no:''}`,['Item','Qty','Unit price','Disc %','Tax %','Amount (excl. tax)'],
-  L.map(l=>[esc(prod(l.p).name),l.q,money(l.price),l.d||0,l.tr??'',money(l.q*l.price*(1-(l.d||0)/100))]),`<p>Net: ${money(i.net)}<br>Tax: ${money(i.tax)}</p><h3>Total ${money(i.total)}</h3>`))}
+  L.map(l=>[esc(prod(l.p).name),l.q,money(l.price),l.d||0,l.tr??'',money(l.q*l.price*(1-(l.d||0)/100))]),`<p>Net: ${money(i.net)}<br>Tax: ${money(i.tax)}${i.fee?'<br>Delivery fee: '+money(i.fee):''}</p><h3>Total ${money(i.total)}</h3>`))}
 function pickList(id){if(!need('do.pick'))return;const d=getById('dos',id);try{const pk=allocate(d);printDoc(docHTML('Pick List '+d.no,`Customer: ${esc(pn(d.custId))} · ${d.date}`,['Location','Item','Lot / expiry','Qty','Picked'],pk.sort((a,b)=>locName(a.loc).localeCompare(locName(b.loc),undefined,{numeric:true})).map(x=>[esc(locName(x.loc)),esc(prod(x.p).name),lotLabel(x.p,x.lot),x.q,'☐'])))}catch(e){alert(e.message)}}
 function loadCheck(id){if(!need('do.load'))return;const d=getById('dos',id);
  window._okLoad=()=>{if($$('#lc input:not(:checked)').length)return alert('Tick every item to confirm it is on the vehicle.');const iss=locOf('issuing'),dis=locOf('dispatch');if(!dis)return alert('No DISPATCH location.');
   d.picks.forEach(x=>{mv(x.p,iss.id,-x.q,'load',d.no,0,x.lot);mv(x.p,dis.id,x.q,'load',d.no,0,x.lot)});d.status='loaded';touch(d);closeM();save();render()};
  modal(`<h3>Load check ${d.no}</h3><table id="lc">${d.picks.map(x=>`<tr><td><input type="checkbox" style="width:auto"></td><td>${esc(prod(x.p).name)}</td><td>${x.q}</td><td class="mu">from ${esc(locName(x.loc))}${x.lot?' · lot '+esc(x.lot):''}</td></tr>`).join('')}</table><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okLoad()">Confirm loaded</button></div>`)}
 function deliver(id){if(!need('do.deliver'))return;const d=getById('dos',id),dis=locOf('dispatch');let net=0,tax=0,cogs=0;
- d.lines.forEach(l=>{const p=prod(l.p);l.cost=p.cost;l.tr=tx(p);const n=l.q*l.price*(1-(l.d||0)/100);net+=n;tax+=n*tx(p)/100;cogs+=l.q*p.cost});net=r2(net);tax=r2(tax);const total=r2(net+tax);
+ d.lines.forEach(l=>{const p=prod(l.p);l.cost=p.cost;l.tr=tx(p);const n=l.q*l.price*(1-(l.d||0)/100);net+=n;tax+=n*tx(p)/100;cogs+=l.q*p.cost});net=r2(net);tax=r2(tax);const fee=r2(+d.webFee||0),total=r2(net+tax+fee);
  d.picks.forEach(x=>mv(x.p,dis.id,-x.q,'delivery',d.no,prod(x.p).cost,x.lot));
- const inv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:d.id,custId:d.custId,date:today(),t:now(),net,tax,total,lines:d.lines.map(l=>({p:l.p,q:l.q,price:l.price,d:l.d||0,tr:l.tr})),u:now()};S.invoices.push(inv);
- je(inv.no,'Delivery '+d.no,[{acc:'1100',dr:total},{acc:'4000',cr:net},{acc:'2200',cr:tax},{acc:'5000',dr:cogs},{acc:'1200',cr:cogs}]);
+ const inv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:d.id,custId:d.custId,date:today(),t:now(),net,tax,total,fee,lines:d.lines.map(l=>({p:l.p,q:l.q,price:l.price,d:l.d||0,tr:l.tr})),u:now()};S.invoices.push(inv);
+ je(inv.no,'Delivery '+d.no,[{acc:'1100',dr:total},{acc:'4000',cr:net},{acc:'4030',cr:fee},{acc:'2200',cr:tax},{acc:'5000',dr:cogs},{acc:'1200',cr:cogs}]);
+ if(d.webPaid){const pa=Math.min(total,d.webAmt>0?r2(d.webAmt):total);if(pa>0){S.payments.push({id:nid('PY'),kind:'inv',doc:inv.id,amt:pa,acc:'1010',date:today(),t:now(),branchId:cur(),by:U.id,ref:d.webPaid,web:true});je(inv.no,'Card payment (online) '+d.webNo,[{acc:'1010',dr:pa},{acc:'1100',cr:pa}])}}
  d.status='delivered';d.invoiceId=inv.id;touch(d);fire('do.delivered',d);save();render();alert('Delivered. Invoice '+inv.no+' for '+money(total)+' created (see Accounting → Receivables).')}
 function printDN(id){const d=getById('dos',id);printDoc(docHTML('Delivery Note '+d.no,`Customer: ${esc(pn(d.custId))} · ${d.date}`,['Item','Qty'],d.lines.map(l=>[esc(prod(l.p).name),l.q]),'<br><br><p>Received by: ______________________ &nbsp; Date: __________ &nbsp; Signature: __________</p>'))}
 
@@ -714,10 +718,10 @@ function calc(){
  const sub=r2(L.reduce((s,l)=>s+l.a,0)),isC=cust&&cust!=='P_walkin'&&S.settings.loyOn;
  let rv=0;
  if(isC&&redeem>0){let pts=Math.min(Math.floor(redeem),Math.max(0,ptBal(cust)));const cap=r2(sub*S.settings.loyMax/100);let v=r2(pts*S.settings.loyVal);if(v>cap){pts=Math.floor(cap/S.settings.loyVal);v=r2(pts*S.settings.loyVal)}rv=pts>=S.settings.loyMin?v:0}
- let left=rv;L.forEach((l,i)=>{const share=i===L.length-1?left:r2(rv*(sub?l.a/sub:0));l.rv=Math.min(share,l.a);left=r2(left-l.rv);l.net=r2(l.a-l.rv);l.tax=r2(l.net*l.tr/100)});
- const gross=r2(L.reduce((s,l)=>s+l.g,0)),net=r2(L.reduce((s,l)=>s+l.net,0)),tax=r2(L.reduce((s,l)=>s+l.tax,0)),rvT=r2(L.reduce((s,l)=>s+l.rv,0));
- return{lines:L,gross,disc:r2(gross-net),net,tax,total:r2(net+tax),rv:rvT,pts:S.settings.loyVal?Math.round(rvT/S.settings.loyVal):0,earn:isC?Math.floor(net/S.settings.loyAmt*S.settings.loyPer):0,maxD:Math.max(0,...(cart.length?cart.map(l=>r2(100-(100-(l.d||0))*(100-disc)/100)):[disc]))}}
-function clearCart(){cart=[];disc=0;redeem=0;cust='';apprU=null;render()}
+ let left=rv;const cpv=coupon?couponValue(coupon,r2(sub-rv)):0;let cl=cpv;L.forEach((l,i)=>{const share=i===L.length-1?left:r2(rv*(sub?l.a/sub:0));l.rv=Math.min(share,l.a);left=r2(left-l.rv);l.cp=Math.min(i===L.length-1?cl:r2(cpv*(sub?l.a/sub:0)),r2(l.a-l.rv));cl=r2(cl-l.cp);l.net=r2(l.a-l.rv-l.cp);l.tax=r2(l.net*l.tr/100)});
+ const gross=r2(L.reduce((s,l)=>s+l.g,0)),net=r2(L.reduce((s,l)=>s+l.net,0)),tax=r2(L.reduce((s,l)=>s+l.tax,0)),rvT=r2(L.reduce((s,l)=>s+l.rv,0)),cpT=r2(L.reduce((s,l)=>s+l.cp,0));
+ return{lines:L,gross,disc:r2(gross-net),net,tax,total:r2(net+tax),rv:rvT,cp:cpT,pts:S.settings.loyVal?Math.round(rvT/S.settings.loyVal):0,earn:isC?Math.floor(net/S.settings.loyAmt*S.settings.loyPer):0,maxD:Math.max(0,...(cart.length?cart.map(l=>r2(100-(100-(l.d||0))*(100-disc)/100)):[disc]))}}
+function clearCart(){coupon='';cart=[];disc=0;redeem=0;cust='';apprU=null;render()}
 function setCust(v){cust=v;redeem=0;const p=getById('partners',v);if(p&&p.disc>0&&can('pos.disc'))disc=p.disc;render()}
 function addCart(id,n){const l=cart.find(x=>x.p===id&&(x.n||0)===(n||0));if(l)l.q++;else cart.push(n?{p:id,q:1,d:0,n}:{p:id,q:1,d:0});render()}
 function setQty(i,v){const n=r3(+v||0);if(n<=0)cart.splice(i,1);else if(cart[i].n&&n%1)alert('Packs must be whole numbers.');else if(prod(cart[i].p).track==='serial'&&n%1)alert('Serial-tracked items must be whole numbers.');else cart[i].q=n;render()}
@@ -731,7 +735,7 @@ function receipt(id){const s=getById('sales',id);const cn=s.custId&&s.custId!=='
 
 /* ============ returns: customer returns/refunds, vendor returns ============ */
 const retQty=(srcId,i)=>S.returns.filter(r=>r.kind==='cust'&&r.srcId===srcId).reduce((a,r)=>a+r.lines.filter(l=>l.i===i).reduce((s,l)=>s+l.q,0),0);
-function retPage(){const tabs=`<div class="tabs"><button class="${rtab==='cust'?'on':''}" onclick="rtab='cust';render()">Customer returns &amp; refunds</button><button class="${rtab==='vend'?'on':''}" onclick="rtab='vend';render()">Return to vendor</button></div>`;let body='';
+function retPage(){const tabs=`<div class="tabs"><button class="${rtab==='cust'?'on':''}" onclick="rtab='cust';render()">Customer returns &amp; refunds</button><button class="${rtab==='vend'?'on':''}" onclick="rtab='vend';render()">Return to vendor</button><button class="${rtab==='rma'?'on':''}" onclick="rtab='rma';render()">Authorisations (RMA)</button><button class="${rtab==='dmg'?'on':''}" onclick="rtab='dmg';render()">Damage reports</button><button class="${rtab==='claim'?'on':''}" onclick="rtab='claim';render()">Supplier claims</button></div>`;let body='';
  const hist=k=>S.returns.filter(r=>r.kind===k&&inS(r)).sort((a,b)=>b.t-a.t).slice(0,40).map(r=>`<tr><td>${r.no}</td><td>${r.date}</td><td>${esc(r.srcNo)}</td><td>${esc(pn(r.partnerId))}</td><td>${money(r.total)}</td><td>${esc(r.reason||'')}</td><td>${esc(r.byName||'')}${r.apprBy?' (ok: '+esc(r.apprBy)+')':''}</td><td class="ra"><button class="b2 sm" onclick="retSlip('${r.id}')">Print</button></td></tr>`).join('');
  const head='<tr><th>No.</th><th>Date</th><th>Source</th><th>Party</th><th>Value</th><th>Reason</th><th>By</th><th></th></tr>';
  if(rtab==='cust'){
@@ -741,6 +745,9 @@ function retPage(){const tabs=`<div class="tabs"><button class="${rtab==='cust'?
   <div class="pn"><h3>POS sales</h3><div class="tw"><table><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Total</th><th></th></tr>${sales.map(s=>`<tr><td>${s.no}</td><td>${s.date}</td><td>${esc(s.custId&&s.custId!=='P_walkin'?pn(s.custId):'Walk-in')}</td><td>${money(s.total)}</td><td class="ra">${s.branchId===cur()?B('return.make',`<button class="sm" onclick="retForm('sale','${s.id}')">Return / refund</button>`):''}</td></tr>`).join('')||'<tr><td class="mu">None</td></tr>'}</table></div></div>
   <div class="pn"><h3>Delivery invoices</h3><div class="tw"><table><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Total</th><th>Due</th><th></th></tr>${invs.map(i=>`<tr><td>${i.no}</td><td>${i.date}</td><td>${esc(pn(i.custId))}</td><td>${money(i.total)}</td><td>${money(invDue(i))}</td><td class="ra">${i.branchId===cur()?B('return.make',`<button class="sm" onclick="retForm('inv','${i.id}')">Credit note / return</button>`):''}</td></tr>`).join('')||'<tr><td class="mu">None</td></tr>'}</table></div></div>
   <div class="pn"><h3>Return history</h3><div class="tw"><table>${head}${hist('cust')||'<tr><td colspan="8" class="mu">No returns yet.</td></tr>'}</table></div></div>`}
+ else if(rtab==='rma')body=rmaTab();
+ else if(rtab==='dmg')body=dmgTab();
+ else if(rtab==='claim')body=claimsTab();
  else{
   const pos=S.po.filter(o=>inS(o)&&o.lines.some(l=>l.rec>0)&&match(o.no+pn(o.vendorId))).sort((a,b)=>b.t-a.t).slice(0,25);
   body=`<div class="tb">${search('Search PO number or vendor')}</div><div class="pn"><h3>Received purchase orders</h3><div class="tw"><table><tr><th>PO</th><th>Date</th><th>Vendor</th><th>Value received</th><th></th></tr>${pos.map(o=>`<tr><td>${o.no}</td><td>${o.date}</td><td>${esc(pn(o.vendorId))}</td><td>${money(o.lines.reduce((a,l)=>a+l.rec*lc(l),0))}</td><td class="ra">${o.branchId===cur()?B('return.vendor',`<button class="sm" onclick="vendRetForm('${o.id}')">Return to vendor</button>`):''}</td></tr>`).join('')||'<tr><td class="mu">None</td></tr>'}</table></div></div>
@@ -754,28 +761,30 @@ function retForm(srcType,id){if(!need('return.make'))return;let src,lines,cid;
  else{src=getById('invoices',id);const d=getById('dos',src.doId);cid=src.custId;
   lines=d.lines.map(l=>{const p=prod(l.p),g=r2(l.q*l.price),net=r2(g*(1-(l.d||0)/100));return{p:l.p,q:l.q,price:l.price,g,net,tax:r2(net*(l.tr??tx(p))/100),cost:l.cost??p.cost,rv:0}})}
  if(src.branchId!==cur())return alert('Process this return at the branch where it was sold.');
+ if(S.settings.rmaRequired&&!rmaFor(src))return alert('This return needs an approved authorisation (RMA) first. Request one under Returns → Authorisations.');
  const rows=lines.map((l,i)=>({l,i,left:l.q-retQty(src.id,i)})).filter(x=>x.left>0);if(!rows.length)return alert('Everything on this document has already been returned.');
  window._retTot=()=>{let t=0;$$('#rl input').forEach(inp=>{const l=lines[+inp.dataset.i],k=Math.min(+inp.value||0,l.q-retQty(src.id,+inp.dataset.i));if(k>0)t+=(l.net+l.tax)*k/l.q});$('#rtot').textContent=money(r2(t))};
  window._okRet=()=>{const items=[];$$('#rl input').forEach(inp=>{const i=+inp.dataset.i,l=lines[i],k=Math.min(+inp.value||0,l.q-retQty(src.id,i));if(k<=0)return;const f=k/l.q;
    items.push({i,p:l.p,q:k,net:r2(l.net*f),tax:r2(l.tax*f),g:r2(l.g*f),cost:r2(l.cost*k),rv:r2((l.rv||0)*f)})});
   if(!items.length)return alert('Enter a quantity to return');
   const o={reason:$('#rr').value,restock:$('#rs').value,method:$('#rm').value},total=r2(items.reduce((a,x)=>a+x.net+x.tax,0));
-  const loc=srcType==='sale'?locOf('shop'):locOf('receiving');if(o.restock==='resale'&&!loc)return alert('No location to put the goods back (SHOP FLOOR / RECEIVING BAY).');
+  const loc=srcType==='sale'?locOf('shop'):locOf('receiving');if(o.restock!=='damaged'&&!loc)return alert('No location to put the goods back (SHOP FLOOR / RECEIVING BAY).');
   const run=u=>{try{retDone(postCustReturn(src,srcType,cid,items,o,u))}catch(e){alert(e.message)}};
   if(total>S.settings.refundAbove&&!can('return.approve'))approve('return.approve',run);else run(null)};
  const mopts=srcType==='sale'?[['1000','Refund in cash'],['1010','Refund to bank / card']]:[['credit','Credit note only (settle later)'],['1000','Refund in cash'],['1010','Refund to bank']];
  modal(`<h3>${srcType==='sale'?'Return / refund · '+src.no:'Credit note · '+src.no}</h3><div class="tw"><table id="rl"><tr><th>Item</th><th>Sold</th><th>Returnable</th><th>Return qty</th></tr>${rows.map(x=>`<tr><td>${esc(prod(x.l.p).name)}</td><td>${x.l.q}</td><td>${x.left}</td><td><input type="number" step="any" min="0" max="${x.left}" data-i="${x.i}" value="0" oninput="_retTot()"></td></tr>`).join('')}</table></div>
- <div class="fg" style="margin-top:8px"><label>Reason<select id="rr"><option>Defective</option><option>Wrong item</option><option>Customer changed mind</option><option>Damaged in transit</option><option>Other</option></select></label><label>Goods condition<select id="rs"><option value="resale">Resellable: back to stock</option><option value="damaged">Damaged: write off</option></select></label><label>Settlement<select id="rm">${mopts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label></div>
+ <div class="fg" style="margin-top:8px"><label>Reason<select id="rr"><option>Defective</option><option>Wrong item</option><option>Customer changed mind</option><option>Damaged in transit</option><option>Other</option></select></label><label>Goods condition<select id="rs"><option value="resale">Resellable: back to stock</option><option value="inspect">Inspect first: hold in quarantine</option><option value="damaged">Damaged: write off</option></select></label><label>Settlement<select id="rm">${mopts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label></div>
  <p>Refund value (incl. tax): <b id="rtot">${money(0)}</b>${S.settings.refundAbove?`<br><span class="mu">Above ${money(S.settings.refundAbove)} needs supervisor approval.</span>`:''}</p><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okRet()">Process return</button></div>`,true)}
 function postCustReturn(src,srcType,cid,items,o,appr){
  const net=r2(items.reduce((a,x)=>a+x.net,0)),tax=r2(items.reduce((a,x)=>a+x.tax,0)),total=r2(net+tax),cost=r2(items.reduce((a,x)=>a+x.cost,0));
  const r={id:nid('R'),no:nextNo('RTN'),kind:'cust',branchId:cur(),date:today(),t:now(),srcType,srcId:src.id,srcNo:src.no,partnerId:cid||'P_walkin',lines:items,net,tax,total,reason:o.reason,restock:o.restock,method:o.method,by:U.id,byName:U.name,apprBy:appr&&appr.id!==U.id?appr.name:'',docKind:srcType==='inv'?'inv':'',docId:srcType==='inv'?src.id:'',credit:srcType==='inv'?total:0,u:now()};
  S.returns.push(r);bustSums();
  items.forEach(x=>{x.lots=retLots(src,srcType,x)});
- if(o.restock==='resale'){const loc=srcType==='sale'?locOf('shop'):locOf('receiving');items.forEach(x=>x.lots.forEach(y=>mv(x.p,loc.id,y.q,'return',r.no,x.cost/x.q,y.lot)))}
+ if(o.restock!=='damaged'){const loc=srcType==='sale'?locOf('shop'):locOf('receiving');items.forEach(x=>x.lots.forEach(y=>{mv(x.p,loc.id,y.q,'return',r.no,x.cost/x.q,y.lot);if(o.restock==='inspect')qcHold(x.p,y.q,y.lot,r.no,'',loc.id,x.cost/x.q)}))}
+ const rm=rmaFor(src);if(rm){rm.status='used';rm.ret=r.no;r.rma=rm.no;touch(rm)}
  let cp=0;if(srcType==='sale'&&src.invId){const iv=getById('invoices',src.invId);if(iv){cp=r2(Math.min(total,Math.max(0,invDue(iv))));if(cp>0){r.docKind='inv';r.docId=iv.id;r.credit=cp;bustSums()}}}
  const L=[{acc:'4020',dr:net},{acc:'2200',dr:tax},srcType==='sale'?{acc:o.method,cr:r2(total-cp)}:{acc:'1100',cr:total}];if(cp>0)L.push({acc:'1100',cr:cp});
- if(o.restock==='resale')L.push({acc:'1200',dr:cost},{acc:'5000',cr:cost});
+ if(o.restock!=='damaged')L.push({acc:'1200',dr:cost},{acc:'5000',cr:cost});
  je(r.no,(srcType==='sale'?'Sales return ':'Credit note ')+src.no,L);
  if(srcType==='inv'&&o.method!=='credit'){const due=invDue(src);if(due<0){const amt=-due;S.payments.push({id:nid('PY'),kind:'inv',doc:src.id,amt:-amt,acc:o.method,date:today(),t:now(),branchId:cur(),by:U.id});je('Refund '+src.no,'Customer refund',[{acc:'1100',dr:amt},{acc:o.method,cr:amt}])}}
  if(srcType==='sale'&&src.custId&&src.custId!=='P_walkin'&&S.settings.loyOn){
@@ -1203,6 +1212,7 @@ function posAlloc(av,p,q){const parts=[];let n=q;const t0=today();
 
 /* receiving */
 function postReceipt(o,plan){const rec=locOf('receiving');if(!rec)throw new Error('No RECEIVING BAY location. Add one in Settings.');let val=0;
+ for(const {l,parts} of plan)for(const x of parts){const rc=recallHit(l.p,x.lot||'');if(rc)throw new Error(prod(l.p).name+(x.lot?' lot '+x.lot:'')+' is under an open recall ('+(rc.no||'recall')+') and cannot be received. Close the recall first, or receive a different lot.')}
  plan.forEach(({l,n,parts})=>{const p=prod(l.p),T=Math.max(totalQty(l.p),0),c=lc(l);p.cost=r2((T*p.cost+n*c)/(T+n));p.u=now();
   parts.forEach(x=>{if(x.lot&&!S.lots.some(z=>z.p===l.p&&z.no===x.lot))S.lots.push({id:nid('LT'),p:l.p,no:x.lot,exp:x.exp||'',recv:today(),po:o.no,u:now()});mv(l.p,rec.id,x.q,'receipt',o.no,c,x.lot);if(p.qc)qcHold(l.p,x.q,x.lot,o.no,o.vendorId,rec.id,c)});
   l.recLots=(l.recLots||[]).concat(parts.map(x=>({lot:x.lot,q:x.q})));l.rec+=n;val+=n*c});
@@ -1254,9 +1264,17 @@ function xferForm(p,from,lot){if(!need('stock.move')||!S.products.length)return;
 const brName=id=>(getById('branches',id)||{name:id||'?'}).name;
 let xfDraft=[];
 function xferPage(){const me=cur(),L=S.xfers.filter(x=>scope()==='ALL'||x.from===me||x.to===me).sort((a,b)=>b.t-a.t);
- const rows=L.map(x=>{const st=x.status==='sent'?'<span class="tag">in transit</span>':x.status==='received'?'<span class="tag">received</span>':'<span class="tag">cancelled</span>';
-  return `<tr><td>${esc(x.no)}</td><td>${x.date}</td><td>${esc(brName(x.from))}</td><td>${esc(brName(x.to))}</td><td>${x.lines.map(l=>esc(prod(l.p).name)+' × '+l.q).join(', ')}</td><td class="ra">${can('v:acct')?money(x.val):''}</td><td>${st}${x.recvDate?' '+x.recvDate:''}</td><td class="ra">${x.status==='sent'&&x.to===me?`<button class="sm" onclick="xfRecv('${x.id}')">Receive</button>`:''} ${x.status==='sent'&&x.from===me?`<button class="b2 sm" onclick="xfCancel('${x.id}')">Cancel</button>`:''}</td></tr>`}).join('');
- return `<p class="mu">Send stock to another branch. It leaves your branch now and is held as <b>Inventory in Transit</b> until the other branch receives it.</p><div class="tb"><button onclick="xfNew()">+ New transfer</button><button class="b2" onclick="pullNow(true).then(render)">Refresh</button></div>
+ const T={requested:'requested',approved:'approved · reserved',sent:'in transit',received:'received',declined:'declined',cancelled:'cancelled'};
+ const rows=L.map(x=>{const st=`<span class="tag">${T[x.status]||x.status}</span>`+(x.disc?` <span class="tag" title="${esc(x.discWhy||'')}">short ${x.disc}</span>`:'')+(x.parts?' <span class="tag">part-received</span>':'');
+  const items=(x.status==='requested'?x.req:x.status==='approved'?x.appr:x.lines).map(l=>esc(prod(l.p).name)+' × '+l.q).join(', ');
+  const mine=x.from===me,theirs=x.to===me;let b='';
+  if(x.status==='requested'&&mine)b=`<button class="sm" onclick="xfApprove('${x.id}')">Approve</button> <button class="b2 sm" onclick="xfDecline('${x.id}')">Decline</button>`;
+  else if(x.status==='requested'&&theirs)b=`<button class="b2 sm" onclick="xfWithdraw('${x.id}')">Withdraw</button>`;
+  else if(x.status==='approved'&&mine)b=`<button class="sm" onclick="xfDispatch('${x.id}')">Dispatch</button> <button class="b2 sm" onclick="xfWithdraw('${x.id}')">Release</button>`;
+  else if(x.status==='approved'&&theirs)b=`<button class="b2 sm" onclick="xfWithdraw('${x.id}')">Withdraw</button>`;
+  else if(x.status==='sent'){if(theirs)b=`<button class="sm" onclick="xfRecvForm('${x.id}')">Receive</button>`;if(mine)b+=` <button class="b2 sm" onclick="xfCancel('${x.id}')">Cancel</button>`}
+  return `<tr><td>${esc(x.no)}</td><td>${x.date}</td><td>${esc(brName(x.from))}</td><td>${esc(brName(x.to))}</td><td>${items}${x.why?' · '+esc(x.why):''}</td><td class="ra">${can('v:acct')&&x.val?money(x.val):''}</td><td>${st}${x.recvDate?' '+x.recvDate:''}</td><td class="ra">${b}</td></tr>`}).join('');
+ return `<p class="mu">Send stock to another branch, or ask another branch for stock. Approved requests are <b>reserved</b> at the sending branch. Dispatched stock is held as <b>Inventory in Transit</b> until the other branch receives it.</p><div class="tb"><button onclick="xfNew()">+ New transfer</button><button class="b2" onclick="xfRequest()">+ Request stock</button><button class="b2" onclick="pullNow(true).then(render)">Refresh</button></div>
  <div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>From</th><th>To</th><th>Items</th><th class="ra">Value</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan="8" class="mu">No transfers yet.</td></tr>'}</table></div>`}
 function xfNew(){if(!need('xfer'))return;if(S.branches.length<2)return alert('Add a second branch in Settings first.');xfDraft=[];xfModal('')}
 function xfModal(to){const others=S.branches.filter(b=>b.id!==cur());to=to||others[0].id;
@@ -1269,6 +1287,7 @@ function xfAdd(){const p=$('#xf_p').value,loc=$('#xf_l').value,lot=cleanLot($('#
  if(!(q>0))return alert('Quantity must be more than zero');
  const have=rowsAt(loc,p,lot).reduce((a,r)=>a+r.q,0),used=xfDraft.filter(d=>d.p===p&&d.loc===loc&&d.lot===lot).reduce((a,d)=>a+d.q,0);
  if(r3(used+q)>r3(have))return alert('Only '+r3(have-used)+' available at '+locName(loc)+(lot?' for lot '+lot:''));
+ const rs=xfReserved(cur())[p]||0;if(rs>0&&r3(brTotal(cur(),p)-rs)<r3(xfDraft.filter(d=>d.p===p).reduce((a,d)=>a+d.q,0)+q))return alert('Part of this stock ('+rs+') is reserved for an approved transfer request.');
  xfDraft.push({p,loc,lot,q:r3(q)});xfModal($('#xf_to').value)}
 function xfSend(){if(!need('xfer'))return;const to=$('#xf_to').value;if(!xfDraft.length)return alert('Add at least one line');if(!to||to===cur())return alert('Choose another branch');
  const n0=S.moves.length,j0=S.journals.length;
@@ -1280,13 +1299,19 @@ function xfSend(){if(!need('xfer'))return;const to=$('#xf_to').value;if(!xfDraft
   S.xfers.push({id:nid('X'),no,date:today(),from:cur(),to,lines,val,status:'sent',by:U.id,byName:U.name,t:now(),u:now()});
   log('transfer sent',no+' to '+brName(to));xfDraft=[];closeM();save();render();if(CLOUD)pushNow()}
  catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}}
-async function xfRecv(id){if(!need('xfer'))return;if(CLOUD&&navigator.onLine){try{await pullNow(true)}catch(e){}}
+async function xfRecv(id,opts){if(!need('xfer'))return;if(CLOUD&&navigator.onLine){try{await pullNow(true)}catch(e){}}
  const x=getById('xfers',id);if(!x)return;if(x.status!=='sent')return alert('This transfer is already '+x.status+'.');if(x.to!==cur())return alert('Only '+brName(x.to)+' can receive this transfer.');
  const rec=locOf('receiving')||S.locations.find(l=>l.branchId===cur());if(!rec)return alert('This branch has no storage location. Add one in Settings.');
- if(!confirm('Receive '+x.no+' from '+brName(x.from)+' into '+rec.name+'?'))return;
+ if(!opts&&!confirm('Receive '+x.no+' from '+brName(x.from)+' into '+rec.name+'?'))return;
  const n0=S.moves.length,j0=S.journals.length;
- try{x.lines.forEach(l=>mv(l.p,rec.id,l.q,'xfer-in',x.no,l.cost,l.lot));je(x.no,'Transfer received from '+brName(x.from),[{acc:'1200',dr:x.val},{acc:'1250',cr:x.val}]);
-  x.status='received';x.recvDate=today();x.recvBy=U.name;touch(x);log('transfer received',x.no);save();render();if(CLOUD)pushNow()}
+ try{if(!opts){x.lines.forEach(l=>mv(l.p,rec.id,l.q,'xfer-in',x.no,l.cost,l.lot));je(x.no,'Transfer received from '+brName(x.from),[{acc:'1200',dr:x.val},{acc:'1250',cr:x.val}]);
+  x.status='received';x.recvDate=today();x.recvBy=U.name;touch(x);log('transfer received',x.no);save();render();if(CLOUD)pushNow();return}
+  let rv=0,left=[];x.lines.forEach((l,i)=>{const q=r3(Math.min(l.q,Math.max(0,opts.recv[i]??l.q)));if(q>0){mv(l.p,rec.id,q,'xfer-in',x.no,l.cost,l.lot);rv+=q*l.cost}if(q<l.q)left.push({...l,q:r3(l.q-q)})});
+  rv=r2(rv);const short=r2(x.val-rv),sq=r3(left.reduce((a,l)=>a+l.q,0));
+  if(rv>0)je(x.no,'Transfer received from '+brName(x.from),[{acc:'1200',dr:rv},{acc:'1250',cr:rv}]);
+  if(sq>0&&opts.mode==='follow'){(x.parts=x.parts||[]).push({date:today(),val:rv,by:U.name});x.lines=left;x.val=short}
+  else{if(short>0)je(x.no,'Transfer shortage written off: '+(opts.why||''),[{acc:'5100',dr:short},{acc:'1250',cr:short}]);if(sq>0){x.disc=sq;x.discVal=short;x.discWhy=opts.why||''}x.status='received';x.recvDate=today();x.recvBy=U.name}
+  touch(x);log('transfer received',x.no+(sq>0?' · short '+sq+' ('+(opts.mode)+')':''));save();render();if(CLOUD)pushNow()}
  catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}}
 async function xfCancel(id){if(!need('xfer'))return;if(CLOUD&&navigator.onLine){try{await pullNow(true)}catch(e){}}
  const x=getById('xfers',id);if(!x)return;if(x.status!=='sent')return alert('This transfer is already '+x.status+', so it cannot be cancelled.');if(x.from!==cur())return alert('Only '+brName(x.from)+' can cancel this transfer.');
@@ -1313,8 +1338,6 @@ function postAdjust(p,loc,lot,cnt,exp){lot=cleanLot(lot);const pr=prod(p);if(tra
  if(lot&&!S.lots.some(x=>x.p===p&&x.no===lot)){if(d<0)throw new Error('Lot '+lot+' does not exist');S.lots.push({id:nid('LT'),p,no:lot,exp:exp||(pr.life>0?addDays(today(),pr.life):''),recv:today(),po:'',u:now()})}
  const v=r2(Math.abs(d)*pr.cost),ref=nextNo('ADJ');mv(p,loc,d,'adjust',ref,pr.cost,lot);
  je(ref,'Stock adjustment',d>0?[{acc:'1200',dr:v},{acc:'5100',cr:v}]:[{acc:'5100',dr:v},{acc:'1200',cr:v}]);log('stock adjust',pr.name+' at '+locName(loc)+(lot?' lot '+lot:'')+' '+(d>0?'+':'')+d);return d}
-function adjForm(){if(!need('stock.adjust')||!S.products.length)return;
- openForm('Stock count / adjustment',[{k:'p',label:'Product',type:'select',opts:prodOpts()},{k:'loc',label:'Location',type:'select',opts:locOpts()},{k:'lot',label:'Lot / serial (required for tracked items)'},{k:'exp',label:'Expiry (only for a new lot)',type:'date'},{k:'cnt',label:'Counted quantity',type:'number',val:0}],o=>{postAdjust(o.p,o.loc,o.lot,o.cnt,o.exp)},'Apply')}
 function postCount(loc,rows){const ref=nextNo('CNT'),lines=[];let gain=0,loss=0;
  rows.forEach(r=>{const d=r3(r.cnt-r.sys);if(!d)return;const c=prod(r.p).cost,v=r2(Math.abs(d)*c);mv(r.p,loc,d,'adjust',ref,c,r.lot);if(d>0)gain+=v;else loss+=v;lines.push({p:r.p,lot:r.lot,sys:r.sys,cnt:r.cnt,diff:d,cost:c})});
  if(!lines.length)throw new Error('No differences to post');
@@ -1397,8 +1420,15 @@ function vrTake(l,q){let n=q;const a=l.recLots||[];for(let i=a.length-1;i>=0&&n>
 let stockLim=200;
 const lastN=(arr,f,n)=>{const o=[];for(let i=arr.length-1;i>=0&&o.length<n*4;i--)if(f(arr[i]))o.push(arr[i]);return o.sort((a,b)=>b.t-a.t).slice(0,n)};
 function stockPage(){if((invTab==='price'&&!can('prod.edit'))||(invTab==='xfer'&&!can('xfer')))invTab='stock';
- const tabs=`<div class="tabs"><button class="${invTab==='dash'?'on':''}" onclick="invTab='dash';q='';render()">Dashboard</button><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('stock.adjust')?`<button class="${invTab==='count'?'on':''}" onclick="invTab='count';q='';render()">Counts</button>`:''}${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`;
+ const tabs=`<div class="tabs"><button class="${invTab==='dash'?'on':''}" onclick="invTab='dash';q='';render()">Dashboard</button><button class="${invTab==='stock'?'on':''}" onclick="invTab='stock';q='';render()">Stock</button>${can('stock.adjust')?`<button class="${invTab==='count'?'on':''}" onclick="invTab='count';q='';render()">Counts</button>`:''}${can('xfer')?`<button class="${invTab==='xfer'?'on':''}" onclick="invTab='xfer';q='';render()">Branch transfers</button>`:''}${can('v:stock')?`<button class="${invTab==='ask'?'on':''}" onclick="invTab='ask';q='';render()">Ask</button>`:''}${can('v:stock')?`<button class="${invTab==='appr'?'on':''}" onclick="invTab='appr';q='';render()">Approvals${adjPending()?' ('+adjPending()+')':''}</button><button class="${invTab==='rules'?'on':''}" onclick="invTab='rules';q='';render()">Rules</button>`:''}${can('v:stock')?`<button class="${invTab==='rep'?'on':''}" onclick="invTab='rep';q='';render()">Reports</button>`:''}${can('v:stock')?`<button class="${invTab==='fc'?'on':''}" onclick="invTab='fc';q='';render()">Forecast</button>`:''}${can('v:stock')?`<button class="${invTab==='exp'?'on':''}" onclick="invTab='exp';q='';render()">Expiry &amp; recalls</button>`:''}${can('v:cost')?`<button class="${invTab==='val'?'on':''}" onclick="invTab='val';q='';render()">Valuation</button>`:''}${can('prod.edit')?`<button class="${invTab==='price'?'on':''}" onclick="invTab='price';q='';render()">Pricing</button>`:''}</div>`;
  if(invTab==='dash')return `${tabs}${invDashPage()}`;
+ if(invTab==='val')return `${tabs}${valPage()}`;
+ if(invTab==='exp')return `${tabs}${expPage()}`;
+ if(invTab==='fc')return `${tabs}${fcPage()}`;
+ if(invTab==='rep')return `${tabs}${repPage()}`;
+ if(invTab==='appr')return `${tabs}${appPage()}`;
+ if(invTab==='ask')return `${tabs}${askPage()}`;
+ if(invTab==='rules')return `${tabs}<h2>Inventory rules</h2>${ro()}${rulesPage()}`;
  if(invTab==='xfer')return `<h2>Inventory</h2>${ro()}${tabs}${xferPage()}`;
  if(invTab==='count')return countPage().replace('<h2>Inventory</h2>',`<h2>Inventory</h2>${tabs}`);
  if(invTab==='price')return `<h2>Inventory</h2>${ro()}${tabs}${pricingPage()}`;
@@ -1859,8 +1889,8 @@ function offSnap(){let s=null;try{s=JSON.parse(localStorage.getItem('aso-offsnap
  return s}
 const offUsed=(p,s)=>r3(-S.moves.filter(m=>m.p===p&&m.type==='sale'&&m.t>=s.t&&m.branchId===s.b).reduce((a,m)=>a+m.q,0));
 function oversellIssues(){const shop=locOf('shop');if(!shop)return[];const idx=stockIdx(cur()),need_={};cart.forEach(l=>need_[l.p]=(need_[l.p]||0)+cartUnits(l));
- const snap=offSnap(),n=devCount(cur()),out=[];
- for(const p in need_){const have=Math.max(0,idx[shop.id+'|'+p]||0);
+ const snap=offSnap(),n=devCount(cur()),out=[],rsv=xfReserved(cur());
+ for(const p in need_){const have=Math.max(0,(idx[shop.id+'|'+p]||0)-(rsv[p]||0));
   if(need_[p]>have)out.push({p,need:need_[p],have,off:false});
   else if(snap){const share=Math.floor((snap.m[p]||0)/n),left=Math.max(0,share-offUsed(p,snap));if(need_[p]>left)out.push({p,need:need_[p],have:left,off:true})}}
  return out}
@@ -2044,9 +2074,9 @@ addEventListener('keydown',e=>{if(!U)return;const t=e.target,typing=t&&/INPUT|TE
 Object.assign(ROLES,{
  cashier:{label:'Cashier (POS only)',p:['v:pos','pos.sell','pos.session']},
  supervisor:{label:'POS Supervisor',p:['v:pos','v:sales','v:ret','pos.sell','pos.disc','pos.session','pos.oversell','return.make','return.approve','loyalty.adjust']},
- inventory:{label:'Inventory Manager',p:['v:dash','v:stock','v:prods','v:po','v:dos','v:ret','v:wms','v:cost','wms.work','po.receive','stock.move','xfer','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','prod.edit','return.vendor','v:ops']},
+ inventory:{label:'Inventory Manager',p:['v:dash','stock.approve','v:stock','v:prods','v:po','v:dos','v:ret','v:wms','v:cost','wms.work','po.receive','stock.move','xfer','stock.adjust','putaway.edit','do.pick','do.load','do.deliver','prod.edit','return.vendor','v:ops']},
  purchasing_mgr:{label:'Purchasing Manager',p:['v:dash','v:po','v:stock','v:prods','v:partners','v:ret','v:bi','v:proj','v:cost','v:ops','po.create','po.approve','bill.create','bill.override','landed.cost','vendor.price','prod.edit','partner.edit','return.vendor']},
- sales_mgr:{label:'Sales Manager',p:['v:dash','v:pos','v:sales','v:quotes','v:dos','v:ret','v:prods','v:partners','v:crm','v:bi','v:proj','v:ops','scope.all','pos.sell','pos.disc','pos.disc.high','pos.session','do.create','partner.edit','return.make','return.approve','loyalty.adjust','crm.edit']},
+ sales_mgr:{label:'Sales Manager',p:['v:dash','v:web','v:pos','v:sales','v:quotes','v:dos','v:ret','v:prods','v:partners','v:crm','v:bi','v:proj','v:ops','scope.all','pos.sell','pos.disc','pos.disc.high','pos.session','do.create','partner.edit','return.make','return.approve','loyalty.adjust','crm.edit']},
  production:{label:'Production & Quality',p:['v:mfg','v:qm','v:stock','v:prods','v:wms','v:cost','v:ops','mfg.manage','qm.manage','wms.work']},
  hr:{label:'HR Officer',p:['v:hr','hr.manage']},
  driver:{label:'Delivery Driver',p:['v:dos','do.deliver']},
@@ -2469,6 +2499,570 @@ function countPage(){const A=countAccuracy(),cs=S.csess.filter(inS).sort((a,b)=>
  ${can('settings.edit')?`<div class="tb"><label>Second person must post differences of at least (0 = off)<input id="cl_v" type="number" min="0" value="${csLim()}" style="max-width:120px"></label><button class="b2" onclick="S.settings.countLimit=Math.max(0,+$('#cl_v').value||0);save();render()">Save</button></div>`:''}
  <div class="tw pn"><table><tr><th>Count</th><th>Date</th><th>Status</th><th class="ra">Lines</th><th class="ra">Counted</th><th class="ra">Differences</th><th>By</th><th></th></tr>${cs.map(c=>{const n=c.lines.filter(l=>l.cnt!==null&&l.cnt!==undefined).length,df=c.lines.filter(l=>l.cnt!==null&&l.cnt!==undefined&&r3(l.cnt-l.sys)!==0).length;return `<tr><td>${esc(c.no)}${c.blind?' <span class="tag partial">blind</span>':''}</td><td>${c.date}</td><td>${c.status}</td><td class="ra">${c.lines.length}</td><td class="ra">${n}</td><td class="ra">${c.status==='counting'&&c.blind?'':df}</td><td>${esc(c.byName)}</td><td class="ra"><button class="b2 sm" onclick="csOpen('${c.id}')">${c.status==='posted'||c.status==='cancelled'?'View':'Open'}</button></td></tr>`}).join('')||'<tr><td colspan="8" class="mu">No count sessions yet.</td></tr>'}</table></div>`}
 
+/* ============ phase 6: transfer requests and reservations, partial receipt, return authorisation, inspect-first returns, damage reports ============ */
+['rmas','dmgs'].forEach(c=>{if(!COLL.includes(c))COLL.push(c)});
+/* ---- transfers: request -> approve (stock reserved) -> dispatch -> receive (with shortages) ---- */
+function xfReserved(b){const m={};for(const x of S.xfers)if(x.status==='approved'&&x.from===b)for(const a of x.appr||[])m[a.p]=r3((m[a.p]||0)+a.q);return m}
+const brTotal=(b,p)=>{const m=lotStock(b);let t=0;for(const k in m){const [l,pp]=k.split('|');if(pp!==p)continue;const L=getById('locations',l);if(L&&L.type==='quarantine')continue;t+=m[k]}return r3(t)};
+let xqDraft=[];
+function xfRequest(){if(!need('xfer'))return;if(S.branches.length<2)return alert('Add a second branch in Settings first.');xqDraft=[];xqModal('')}
+function xqModal(from){const others=S.branches.filter(b=>b.id!==cur());from=from||others[0].id;
+ modal(`<h3>Request stock for ${esc(brName(cur()))}</h3><div class="fg"><label>Ask this branch<select id="xq_from">${others.map(b=>`<option value="${b.id}" ${b.id===from?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label></div>
+ <div class="fg"><label>Product<select id="xq_p">${prodOpts().map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</select></label><label>Quantity<input id="xq_q" type="number" step="any" value="1"></label></div>
+ <div class="ac"><button class="b2" onclick="xqAdd()">Add line</button></div><div class="tw"><table><tr><th>Product</th><th>Qty</th><th></th></tr>${xqDraft.map((d,i)=>`<tr><td>${esc(prod(d.p).name)}</td><td>${d.q}</td><td><button class="b2 sm" onclick="xqDraft.splice(${i},1);xqModal($('#xq_from').value)">✕</button></td></tr>`).join('')||'<tr><td colspan="3" class="mu">No lines yet.</td></tr>'}</table></div>
+ <div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="xqSend()">Send request</button></div>`,'w')}
+window.xqAdd=()=>{const p=$('#xq_p').value,q=+$('#xq_q').value;if(!(q>0))return alert('Quantity must be more than zero');const e=xqDraft.find(d=>d.p===p);if(e)e.q=r3(e.q+q);else xqDraft.push({p,q:r3(q)});xqModal($('#xq_from').value)};
+window.xqSend=()=>{if(!xqDraft.length)return alert('Add at least one line');const from=$('#xq_from').value;if(!from||from===cur())return alert('Choose another branch');
+ const x={id:nid('X'),no:nextNo('XF'),date:today(),from,to:cur(),lines:[],req:xqDraft.map(d=>({p:d.p,q:d.q})),val:0,status:'requested',by:U.id,byName:U.name,t:now(),u:now()};S.xfers.push(x);log('transfer requested',x.no+' from '+brName(from));xqDraft=[];closeM();save();render();if(CLOUD)pushNow()};
+window.xfApprove=id=>{if(!need('xfer'))return;const x=getById('xfers',id);if(!x||x.status!=='requested')return alert('This request is already '+(x?x.status:'gone')+'.');if(x.from!==cur())return alert('Only '+brName(x.from)+' can approve this request.');
+ const rsv=xfReserved(cur());
+ modal(`<h3>Approve ${esc(x.no)} for ${esc(brName(x.to))}</h3><p class="mu">Approved stock is reserved here: it cannot be sold, transferred or promised elsewhere until you dispatch or release it.</p><div class="tw"><table id="xa"><tr><th>Product</th><th>Requested</th><th>Free to give</th><th>Approve</th></tr>${x.req.map((l,i)=>{const free=Math.max(0,r3(brTotal(cur(),l.p)-(rsv[l.p]||0)));return `<tr><td>${esc(prod(l.p).name)}</td><td>${l.q}</td><td>${free}</td><td><input type="number" step="any" min="0" max="${Math.min(l.q,free)}" data-i="${i}" value="${Math.min(l.q,free)}"></td></tr>`}).join('')}</table></div><div class="ac"><button class="b2" onclick="closeM()">Close</button><button onclick="_xaOk('${id}')">Approve and reserve</button></div>`,true)};
+window._xaOk=id=>{const x=getById('xfers',id);if(!x||x.status!=='requested')return;const rsv=xfReserved(cur()),appr=[];
+ for(const inp of $$('#xa input')){const l=x.req[+inp.dataset.i],q=r3(+inp.value||0),free=Math.max(0,r3(brTotal(cur(),l.p)-(rsv[l.p]||0)));if(q<0||q>l.q)return alert('You cannot approve more than was requested.');if(q>free)return alert(prod(l.p).name+': only '+free+' is free to give (the rest is reserved or not in stock).');if(q>0)appr.push({p:l.p,q})}
+ if(!appr.length)return alert('Approve at least one line, or decline the request.');x.appr=appr;x.status='approved';x.apprBy=U.name;x.apprDate=today();touch(x);log('transfer approved',x.no+' · reserved '+appr.length+' line(s)');closeM();save();render();if(CLOUD)pushNow()};
+window.xfDecline=id=>{if(!need('xfer'))return;const x=getById('xfers',id);if(!x||x.status!=='requested')return;if(x.from!==cur())return alert('Only '+brName(x.from)+' can decline this request.');openForm('Decline '+x.no,[{k:'why',label:'Reason'}],o=>{if(!o.why.trim())throw new Error('Give a reason.');x.status='declined';x.why=o.why.trim();touch(x);log('transfer declined',x.no+' '+x.why);save();if(CLOUD)pushNow()},'Decline')};
+window.xfWithdraw=id=>{if(!need('xfer'))return;const x=getById('xfers',id);if(!x||!['requested','approved'].includes(x.status))return alert('Only a request that has not been dispatched can be withdrawn.');if(x.to!==cur()&&x.from!==cur())return;
+ if(!confirm((x.status==='approved'?'Release the reserved stock and cancel ':'Withdraw ')+x.no+'?'))return;x.status='cancelled';x.appr=[];touch(x);log('transfer request cancelled',x.no);save();render();if(CLOUD)pushNow()};
+window.xfDispatch=id=>{if(!need('xfer'))return;const x=getById('xfers',id);if(!x||x.status!=='approved')return alert('This request is not approved.');if(x.from!==cur())return alert('Only '+brName(x.from)+' can dispatch it.');
+ const n0=S.moves.length,j0=S.journals.length,lm={};S.lots.forEach(l=>lm[l.p+'|'+l.no]=l.exp||'9999');
+ try{const m=lotStock(cur()),lines=[];let val=0;
+  for(const a of x.appr){const c=prod(a.p).cost||0;let n=a.q;const rows=[];for(const k in m){const [l,p,lot]=k.split('|');if(p!==a.p||m[k]<=0)continue;const L=getById('locations',l);if(!L||L.type==='quarantine'||CONT.has(L.type))continue;rows.push({l,lot,q:m[k],e:lm[p+'|'+lot]||'9999'})}
+   rows.sort((a,b)=>a.e.localeCompare(b.e)||b.q-a.q);
+   for(const r of rows){if(n<=0)break;const t=r3(Math.min(r.q,n));mv(a.p,r.l,-t,'xfer-out',x.no,c,r.lot);lines.push({p:a.p,loc:r.l,lot:r.lot,q:t,cost:c});val+=t*c;n=r3(n-t)}
+   if(n>0)throw new Error('Not enough stock for '+prod(a.p).name+' (short by '+n+'). Release the request or restock first.')}
+  val=r2(val);je(x.no,'Transfer to '+brName(x.to),[{acc:'1250',dr:val},{acc:'1200',cr:val}]);x.lines=lines;x.val=val;x.status='sent';x.sentDate=today();x.dispBy=U.name;touch(x);log('transfer dispatched',x.no+' to '+brName(x.to));save();render();if(CLOUD)pushNow()}
+ catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}};
+window.xfRecvForm=id=>{const x=getById('xfers',id);if(!x||x.status!=='sent'||x.to!==cur())return xfRecv(id);
+ modal(`<h3>Receive ${esc(x.no)} from ${esc(brName(x.from))}</h3><div class="tw"><table id="xr"><tr><th>Product</th><th>Lot</th><th>Sent</th><th>Received</th></tr>${x.lines.map((l,i)=>`<tr><td>${esc(prod(l.p).name)}</td><td>${esc(l.lot||'')}</td><td>${l.q}</td><td><input type="number" step="any" min="0" max="${l.q}" data-i="${i}" value="${l.q}"></td></tr>`).join('')}</table></div>
+ <div class="fg"><label>If something is missing<select id="xr_m"><option value="writeoff">It is lost: write the shortage off</option><option value="follow">The rest will follow: keep it in transit</option></select></label><label>Reason for any shortage<select id="xr_w"><option value="">—</option><option>Lost in transit</option><option>Damaged in transit</option><option>Wrong item sent</option><option>Other</option></select></label></div>
+ <div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_xrOk('${id}')">Receive</button></div>`,true)};
+window._xrOk=id=>{const x=getById('xfers',id);if(!x)return;const recv={};let short=0;for(const inp of $$('#xr input')){const i=+inp.dataset.i,q=r3(+inp.value||0);if(q<0||q>x.lines[i].q)return alert('You cannot receive more than was sent, or less than zero.');recv[i]=q;short=r3(short+x.lines[i].q-q)}
+ const mode=$('#xr_m').value,why=$('#xr_w').value;if(short>0&&!why)return alert('Choose a reason for the shortage.');if(Object.values(recv).every(q=>q===0)&&mode==='follow')return alert('Nothing received. Choose "lost" to write it off, or close this window.');
+ closeM();xfRecv(id,{recv,mode,why})};
+/* ---- return authorisation (RMA) ---- */
+const rmaFor=src=>S.rmas.find(r=>!r.del&&r.srcId===src.id&&r.status==='approved'&&(!r.exp||r.exp>=today()));
+function rmaNew(srcType,id){if(!need('return.make'))return;const src=getById(srcType==='sale'?'sales':'invoices',id);if(!src)return;
+ if(S.rmas.some(r=>!r.del&&r.srcId===id&&['requested','approved'].includes(r.status)))return alert('There is already an open authorisation for '+src.no+'.');
+ openForm('Request return authorisation · '+src.no,[{k:'reason',label:'Reason',type:'select',opts:['Defective','Wrong item','Customer changed mind','Damaged in transit','Other'].map(x=>[x,x])},{k:'note',label:'Note (what is being returned)'}],o=>{
+  S.rmas.push({id:nid('RM'),no:nextNo('RMA'),branchId:cur(),srcType,srcId:id,srcNo:src.no,custId:src.custId||'',reason:o.reason,note:o.note||'',status:'requested',date:today(),by:U.id,byName:U.name,t:now(),u:now()});log('RMA requested',src.no);save();if(CLOUD)pushNow();render()},'Request')}
+window.rmaDecide=(id,ok)=>{if(!need('return.approve'))return;const r=getById('rmas',id);if(!r||r.status!=='requested')return;
+ if(!ok)return openForm('Reject '+r.no,[{k:'why',label:'Reason'}],o=>{if(!o.why.trim())throw new Error('Give a reason.');r.status='rejected';r.why=o.why.trim();r.apprBy=U.name;touch(r);log('RMA rejected',r.no);save();if(CLOUD)pushNow();render()},'Reject');
+ r.status='approved';r.apprBy=U.name;r.exp=addDays(today(),+S.settings.rmaDays||14);touch(r);log('RMA approved',r.no);save();if(CLOUD)pushNow();render()};
+window.rmaSet=()=>{if(!need('settings'))return;openForm('Return authorisation settings',[{k:'req',label:'Require an approved RMA before a customer return',type:'select',opts:[['0','No'],['1','Yes']],val:S.settings.rmaRequired?'1':'0'},{k:'days',label:'RMA valid for (days)',val:String(S.settings.rmaDays||14)}],o=>{S.settings.rmaRequired=o.req==='1';S.settings.rmaDays=Math.max(1,+o.days||14);save();if(CLOUD)pushNow();render()},'Save')};
+function rmaTab(){const L=S.rmas.filter(r=>!r.del&&r.branchId===cur()).sort((a,b)=>b.t-a.t).slice(0,40);
+ const sales=S.sales.filter(s=>s.branchId===cur()).sort((a,b)=>b.t-a.t).slice(0,10),invs=S.invoices.filter(i=>i.branchId===cur()).sort((a,b)=>b.t-a.t).slice(0,10);
+ return `<p class="mu">A return authorisation (RMA) is permission to take goods back. ${S.settings.rmaRequired?'<b>Required</b> before a return is processed.':'Optional at the moment.'}</p><div class="tb">${B('settings','<button class="b2" onclick="rmaSet()">RMA settings</button>')}</div>
+ <div class="pn"><h3>Authorisations</h3><div class="tw"><table><tr><th>No.</th><th>Date</th><th>Document</th><th>Reason</th><th>Status</th><th></th></tr>${L.map(r=>`<tr><td>${r.no}</td><td>${r.date}</td><td>${esc(r.srcNo)}</td><td>${esc(r.reason)}${r.note?' · '+esc(r.note):''}</td><td><span class="tag">${r.status}</span>${r.exp&&r.status==='approved'?' until '+r.exp:''}${r.ret?' '+esc(r.ret):''}</td><td class="ra">${r.status==='requested'?B('return.approve',`<button class="sm" onclick="rmaDecide('${r.id}',true)">Approve</button> <button class="b2 sm" onclick="rmaDecide('${r.id}',false)">Reject</button>`):''}</td></tr>`).join('')||'<tr><td colspan="6" class="mu">No authorisations yet.</td></tr>'}</table></div></div>
+ <div class="pn"><h3>Request one for a recent document</h3><div class="tw"><table>${sales.map(s=>`<tr><td>${s.no}</td><td>${s.date}</td><td>${money(s.total)}</td><td class="ra"><button class="sm" onclick="rmaNew('sale','${s.id}')">Request RMA</button></td></tr>`).join('')}${invs.map(i=>`<tr><td>${i.no}</td><td>${i.date}</td><td>${money(i.total)}</td><td class="ra"><button class="sm" onclick="rmaNew('inv','${i.id}')">Request RMA</button></td></tr>`).join('')}</table></div></div>`}
+/* ---- damage reports: stock is held aside until a second person approves the write-off ---- */
+function dmgNew(){if(!need('stock.move'))return;
+ openForm('Report damaged stock',[{k:'p',label:'Product',type:'select',opts:prodOpts()},{k:'loc',label:'Where it is',type:'select',opts:locOpts()},{k:'lot',label:'Lot (blank = earliest expiry first)'},{k:'q',label:'Quantity'},{k:'why',label:'What happened',type:'select',opts:['Dropped / handling','Water or pest damage','Packaging broken','Expired','Other'].map(x=>[x,x])},{k:'note',label:'Note'}],dmgPost,'Report')}
+window.dmgPost=o=>{
+  const q=r3(+o.q);if(!(q>0))throw new Error('Quantity must be more than zero');const lot=cleanLot(o.lot||'');const rows=rowsAt(o.loc,o.p,lot);const have=rows.reduce((a,r)=>a+r.q,0);if(q>r3(have))throw new Error('Only '+r3(have)+' available there.');
+  const no=nextNo('DMG'),c=prod(o.p).cost||0,ql=qLoc(),lots=[];let n=q;const n0=S.moves.length;
+  try{for(const r of rows){if(n<=0)break;const t=r3(Math.min(r.q,n));mv(o.p,o.loc,-t,'dmg-hold',no,c,r.lot);mv(o.p,ql.id,t,'dmg-hold',no,c,r.lot);lots.push({lot:r.lot,q:t});n=r3(n-t)}}catch(e){S.moves.length=n0;throw e}
+  S.dmgs.push({id:nid('DG'),no,branchId:cur(),p:o.p,q,from:o.loc,lots,cost:c,val:r2(q*c),why:o.why,note:o.note||'',status:'pending',date:today(),by:U.id,byName:U.name,t:now(),u:now()});log('damage reported',no+' '+prod(o.p).name+' × '+q);save();if(CLOUD)pushNow();render()};
+window.dmgDecide=(id,ok)=>{if(!need('qm.manage'))return;const d=getById('dmgs',id);if(!d||d.status!=='pending')return;
+ const lim=+S.settings.dmgLimit||0;if(d.by===U.id&&d.val>lim)return alert('A second person must approve this write-off (your own limit is '+money(lim)+').');
+ const ql=qLoc(),n0=S.moves.length,j0=S.journals.length;
+ try{if(ok){d.lots.forEach(l=>mv(d.p,ql.id,-l.q,'dmg-off',d.no,d.cost,l.lot));if(d.val>0)je(d.no,'Damaged stock written off',[{acc:'5100',dr:d.val},{acc:'1200',cr:d.val}]);d.status='approved'}
+  else{d.lots.forEach(l=>{mv(d.p,ql.id,-l.q,'dmg-back',d.no,d.cost,l.lot);mv(d.p,d.from,l.q,'dmg-back',d.no,d.cost,l.lot)});d.status='rejected'}
+  d.decBy=U.name;d.decDate=today();touch(d);log('damage '+d.status,d.no);save();if(CLOUD)pushNow();render()}
+ catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}};
+function dmgTab(){const L=S.dmgs.filter(d=>d.branchId===cur()).sort((a,b)=>b.t-a.t).slice(0,50);
+ return `<p class="mu">Damaged stock leaves the shelf at once and waits in quarantine. A second person approves the write-off, or sends it back.</p><div class="tb">${B('stock.move','<button onclick="dmgNew()">+ Report damaged stock</button>')}</div>
+ <div class="pn"><div class="tw"><table><tr><th>No.</th><th>Date</th><th>Product</th><th>Qty</th><th class="ra">Value</th><th>Reason</th><th>By</th><th>Status</th><th></th></tr>${L.map(d=>`<tr><td>${d.no}</td><td>${d.date}</td><td>${esc(prod(d.p).name)}</td><td>${d.q}</td><td class="ra">${can('v:acct')?money(d.val):''}</td><td>${esc(d.why)}${d.note?' · '+esc(d.note):''}</td><td>${esc(d.byName)}</td><td><span class="tag">${d.status}</span>${d.decBy?' '+esc(d.decBy):''}</td><td class="ra">${d.status==='pending'?B('qm.manage',`<button class="sm" onclick="dmgDecide('${d.id}',true)">Approve write-off</button> <button class="b2 sm" onclick="dmgDecide('${d.id}',false)">Send back</button>`):''}</td></tr>`).join('')||'<tr><td colspan="9" class="mu">No damage reports.</td></tr>'}</table></div></div>`}
+
+/* ============ phase 7: valuation by method, FIFO layers, unbilled receipts (GRNI) ============ */
+const LAYER_IN=new Set(['opening','receipt','return','xfer-in','xfer-cancel','mfg-out','adjust','reversal','qc-release']);
+const consLoc=()=>new Set(S.locations.filter(l=>l.owner).map(l=>l.id));
+/* layers still on hand for one product: newest purchases are assumed to be what remains */
+function valLayers(p,ownQty,moves){const ins=moves.filter(m=>m.q>0&&LAYER_IN.has(m.type)&&m.cost>0).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.t-a.t);
+ let n=ownQty;const out=[];for(const m of ins){if(n<=0)break;const q=r3(Math.min(n,m.q));out.push({date:m.date,ref:m.ref,type:m.type,q,cost:m.cost,val:r2(q*m.cost)});n=r3(n-q)}
+ if(n>0)out.push({date:'',ref:'no purchase layer found',type:'',q:n,cost:(prod(p)||{}).cost||0,val:r2(n*((prod(p)||{}).cost||0)),est:true});
+ return out}
+function valData(){const cons=consLoc(),sc=scope(),by={},ml={};
+ for(const m of S.moves){if(!inSc(m.branchId,sc))continue;(ml[m.p]=ml[m.p]||[]).push(m);if(!cons.has(m.loc))by[m.p]=r3((by[m.p]||0)+m.q)}
+ const rows=[];let A=0,F=0,Lc=0,miss=0;
+ for(const p of S.products){if(p.del)continue;const q=by[p.id]||0;if(q<=0)continue;
+  const lay=valLayers(p.id,q,ml[p.id]||[]),fifo=r2(lay.reduce((a,l)=>a+l.val,0)),avg=r2(q*(p.cost||0));
+  const last=lay.find(l=>!l.est),lastV=last?r2(q*last.cost):avg;if(lay.some(l=>l.est))miss++;
+  rows.push({p,q,avg,fifo,last:lastV,lay});A+=avg;F+=fifo;Lc+=lastV}
+ const gl=bal()['1200']||0;
+ return{rows,A:r2(A),F:r2(F),L:r2(Lc),gl:r2(gl),miss}}
+let valSort='diff';
+function valPage(){if(!can('v:cost'))return '<p class="mu">You do not have permission to see stock values.</p>';
+ const D=valData();const diff=r=>r2(r.fifo-r.avg);
+ const rows=D.rows.slice().sort((a,b)=>valSort==='name'?a.p.name.localeCompare(b.p.name):Math.abs(diff(b))-Math.abs(diff(a))).slice(0,300);
+ return `<h2>Stock valuation</h2>${ro()}<p class="mu">The books value stock at <b>weighted average cost</b>. The other two columns show what the same stock would be worth under FIFO (newest purchases remain on the shelf) and at the last purchase cost. They are for comparison and do not change any posting. Consignment stock is left out.</p>
+ <div class="cards"><div class="card"><small>Weighted average (our method)</small><b>${money(D.A)}</b></div><div class="card"><small>FIFO layers</small><b>${money(D.F)}</b></div><div class="card"><small>Last purchase cost</small><b>${money(D.L)}</b></div><div class="card"><small>Inventory account 1200 in the ledger</small><b>${money(D.gl)}</b></div><div class="card"><small>Ledger minus average valuation</small><b>${money(r2(D.gl-D.A))}</b></div></div>
+ ${Math.abs(D.gl-D.A)>1?`<p class="mu"><b>The ledger and the average valuation differ.</b> Common causes: stock bought with no cost, landed cost split between stock and cost of sales, opening balances, or stock held as consignment. Run the Ledger check on the Dashboard tab.</p>`:'<p class="mu">The ledger agrees with the average valuation.</p>'}
+ ${D.miss?`<p class="mu">${D.miss} product(s) have stock with no purchase layer (for example added by a count). Those units are valued at the current average cost.</p>`:''}
+ <div class="tb"><button class="b2" onclick="valSort=valSort==='diff'?'name':'diff';render()">Sort: ${valSort==='diff'?'biggest FIFO difference':'name'}</button><button class="b2" onclick="_grniShow()">Unbilled receipts (GRNI)</button></div>
+ <div class="tw pn"><table><tr><th>Product</th><th class="ra">Qty</th><th class="ra">Average</th><th class="ra">FIFO</th><th class="ra">Last cost</th><th class="ra">FIFO − avg</th><th></th></tr>${rows.map(r=>`<tr><td>${esc(r.p.name)}</td><td class="ra">${r.q}</td><td class="ra">${money(r.avg)}</td><td class="ra">${money(r.fifo)}</td><td class="ra">${money(r.last)}</td><td class="ra">${money(diff(r))}</td><td class="ra"><button class="b2 sm" onclick="_layerView('${r.p.id}')">Layers</button></td></tr>`).join('')||'<tr><td colspan="7" class="mu">No stock.</td></tr>'}</table></div>${D.rows.length>300?'<p class="mu">First 300 products shown.</p>':''}`}
+window._layerView=id=>{const D=valData(),r=D.rows.find(x=>x.p.id===id);if(!r)return;
+ modal(`<h3>FIFO layers · ${esc(r.p.name)}</h3><p class="mu">Remaining stock ${r.q}. Newest purchases first.</p><div class="tw"><table><tr><th>Date</th><th>Source</th><th class="ra">Qty</th><th class="ra">Unit cost</th><th class="ra">Value</th></tr>${r.lay.map(l=>`<tr><td>${l.date}</td><td>${esc(l.ref)} <small class="mu">${l.type}</small></td><td class="ra">${l.q}</td><td class="ra">${money(l.cost)}</td><td class="ra">${money(l.val)}</td></tr>`).join('')}</table></div><div class="ac"><button onclick="closeM()">Close</button></div>`,true)};
+/* goods received but not yet billed, by purchase order */
+function grniData(){const rows=[];for(const o of S.po){if(!inS(o))continue;let v=0,q=0;for(const l of o.lines){const open=r3((l.rec||0)-(l.billed||0));if(open>0){v+=open*lc(l);q+=open}}
+  if(v<=0)continue;const last=S.moves.filter(m=>m.type==='receipt'&&m.ref===o.no).reduce((a,m)=>m.date>a?m.date:a,'');rows.push({o,q:r3(q),v:r2(v),last,age:last?dayDiff(last,today()):0})}
+ const sum=r2(rows.reduce((a,r)=>a+r.v,0)),gl=r2(-(bal()['2110']||0));return{rows:rows.sort((a,b)=>b.age-a.age),sum,gl}}
+window._grniShow=()=>{const D=grniData();
+ modal(`<h3>Goods received, not yet billed</h3><p class="mu">These receipts are already in stock and in account 2110. They clear when the vendor bill is entered.</p><div class="cards"><div class="card"><small>Unbilled value (from purchase orders)</small><b>${money(D.sum)}</b></div><div class="card"><small>Account 2110 in the ledger</small><b>${money(D.gl)}</b></div><div class="card"><small>Difference</small><b>${money(r2(D.gl-D.sum))}</b></div></div>
+ <div class="tw"><table><tr><th>PO</th><th>Vendor</th><th>Last receipt</th><th class="ra">Days</th><th class="ra">Qty</th><th class="ra">Value</th></tr>${D.rows.map(r=>`<tr><td>${esc(r.o.no)}</td><td>${esc(pn(r.o.vendorId))}</td><td>${r.last}</td><td class="ra">${r.age}</td><td class="ra">${r.q}</td><td class="ra">${money(r.v)}</td></tr>`).join('')||'<tr><td colspan="6" class="mu">Everything received has been billed.</td></tr>'}</table></div><div class="ac"><button onclick="closeM()">Close</button></div>`,true)};
+
+/* ============ supplier claims: credit notes and replacements owed after a return to vendor ============ */
+const claimOf=r=>r.claim||{type:'credit',status:'open',repl:[],hist:[]};
+const claimAge=r=>dayDiff(r.date,today());
+function claimSet(r,f,msg){const c=r.claim=r.claim||{type:'credit',status:'open',repl:[],hist:[]};f(c);(c.hist=c.hist||[]).push({d:today(),by:U.name,m:msg});touch(r);log('supplier claim',r.no+' '+msg);save();if(CLOUD)pushNow();render()}
+window.claimCn=id=>{if(!need('return.vendor'))return;const r=getById('returns',id);if(!r)return;
+ openForm('Supplier credit note for '+r.no,[{k:'no',label:'Supplier credit note number'},{k:'date',label:'Date',val:today()},{k:'amt',label:'Amount on the credit note',val:String(r.total)}],o=>{
+  if(!o.no.trim())throw new Error('Enter the supplier\'s credit note number.');const amt=r2(+o.amt);if(!(amt>=0))throw new Error('Enter the amount.');
+  if(S.returns.some(x=>x.id!==r.id&&x.claim&&x.claim.cn&&x.partnerId===r.partnerId&&x.claim.cn.toLowerCase()===o.no.trim().toLowerCase()))throw new Error('This credit note number is already recorded for this supplier.');
+  const dif=r2(amt-r.total);claimSet(r,c=>{c.cn=o.no.trim();c.cnDate=o.date;c.cnAmt=amt;c.status='settled'},'credit note '+o.no.trim()+' '+amt+(dif?' (differs by '+dif+')':''))},'Record')};
+window.claimRepl=id=>{if(!need('return.vendor'))return;const r=getById('returns',id);if(!r)return;if(!confirm('The supplier will send replacement goods for '+r.no+'? You will track the quantities until they arrive.'))return;
+ claimSet(r,c=>{c.type='replace';c.status='open';c.repl=r.lines.map(l=>({p:l.p,q:l.q,got:0}))},'replacement expected')};
+window.claimGot=id=>{if(!need('return.vendor'))return;const r=getById('returns',id),c=r&&r.claim;if(!c||c.type!=='replace')return;
+ modal(`<h3>Replacement received for ${esc(r.no)}</h3><div class="tw"><table id="cg"><tr><th>Product</th><th>Owed</th><th>Already received</th><th>Received now</th></tr>${c.repl.map((l,i)=>`<tr><td>${esc(prod(l.p).name)}</td><td>${l.q}</td><td>${l.got}</td><td><input type="number" step="any" min="0" data-i="${i}" value="0"></td></tr>`).join('')}</table></div><label>Purchase order or delivery note it came on<input id="cg_ref"></label><p class="mu">Receive the goods through a purchase order as usual so stock and the books are right. This only keeps track of what the supplier still owes.</p><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_cgOk('${id}')">Save</button></div>`,true)};
+window._cgOk=id=>{const r=getById('returns',id),c=r.claim;const add=[];for(const inp of $$('#cg input')){const i=+inp.dataset.i,q=r3(+inp.value||0);if(q<0)return alert('Quantity cannot be negative');if(r3(c.repl[i].got+q)>c.repl[i].q)return alert('That is more than the supplier owes for '+prod(c.repl[i].p).name+'.');add.push(q)}
+ if(!add.some(q=>q>0))return alert('Enter a quantity.');const ref=$('#cg_ref').value.trim();closeM();
+ claimSet(r,c=>{c.repl.forEach((l,i)=>l.got=r3(l.got+add[i]));if(ref)c.replRef=ref;if(c.repl.every(l=>l.got>=l.q))c.status='settled'},'replacement received '+add.join('/')+(ref?' on '+ref:''))};
+window.claimDispute=id=>{if(!need('return.vendor'))return;const r=getById('returns',id);openForm('Dispute '+r.no,[{k:'why',label:'What is the supplier saying?'}],o=>{if(!o.why.trim())throw new Error('Write a note.');claimSet(r,c=>{c.status='disputed';c.note=o.why.trim()},'disputed: '+o.why.trim())},'Mark disputed')};
+window.claimClose=id=>{if(!need('return.vendor'))return;const r=getById('returns',id);openForm('Close claim '+r.no+' without a credit note',[{k:'why',label:'Reason (for example: agreed to carry the loss)'}],o=>{if(!o.why.trim())throw new Error('Give a reason.');claimSet(r,c=>{c.status='closed';c.note=o.why.trim()},'closed: '+o.why.trim())},'Close')};
+function claimsTab(){const lim=+S.settings.claimDays||14,L=S.returns.filter(r=>r.kind==='vend'&&inS(r)&&!r.del).sort((a,b)=>b.t-a.t);
+ const open=L.filter(r=>['open','disputed'].includes(claimOf(r).status)),owed=r2(open.filter(r=>claimOf(r).type==='credit').reduce((a,r)=>a+r.total,0)),late=open.filter(r=>claimAge(r)>lim).length;
+ return `<p class="mu">Every return to a vendor creates a claim: a credit note or a replacement the supplier owes you. The books already reduce what you owe at the time of the return; this keeps track of what the supplier has actually sent back.</p>
+ <div class="cards"><div class="card"><small>Open claims</small><b>${open.length}</b></div><div class="card"><small>Credit expected</small><b>${money(owed)}</b></div><div class="card"><small>Older than ${lim} days</small><b>${late}</b></div></div>
+ <div class="tw pn"><table><tr><th>Return</th><th>Date</th><th>Supplier</th><th class="ra">Value</th><th>Claim</th><th>Status</th><th></th></tr>${L.map(r=>{const c=claimOf(r),st=`<span class="tag">${c.status}</span>`+(['open','disputed'].includes(c.status)&&claimAge(r)>lim?' <span class="tag">'+claimAge(r)+' days</span>':'');
+  const what=c.type==='replace'?'Replacement: '+c.repl.map(l=>esc(prod(l.p).name)+' '+l.got+'/'+l.q).join(', ')+(c.replRef?' · '+esc(c.replRef):''):(c.cn?'Credit note '+esc(c.cn)+' · '+money(c.cnAmt)+(r2(c.cnAmt-r.total)?' <b>(differs by '+money(r2(c.cnAmt-r.total))+')</b>':''):'Credit note expected');
+  const act=['open','disputed'].includes(c.status)?B('return.vendor',(c.type==='credit'?`<button class="sm" onclick="claimCn('${r.id}')">Credit note received</button> <button class="b2 sm" onclick="claimRepl('${r.id}')">Replacement instead</button>`:`<button class="sm" onclick="claimGot('${r.id}')">Replacement received</button>`)+` <button class="b2 sm" onclick="claimDispute('${r.id}')">Dispute</button> <button class="b2 sm" onclick="claimClose('${r.id}')">Close</button>`):'';
+  return `<tr><td>${r.no}<br><small class="mu">${esc(r.srcNo)}</small></td><td>${r.date}</td><td>${esc(pn(r.partnerId))}</td><td class="ra">${money(r.total)}</td><td>${what}${c.note?'<br><small class="mu">'+esc(c.note)+'</small>':''}</td><td>${st}</td><td class="ra">${act}</td></tr>`}).join('')||'<tr><td colspan="7" class="mu">No vendor returns yet.</td></tr>'}</table></div>`}
+
+/* ============ phase 8: expiry bands, expired-stock actions, markdowns, product recalls ============ */
+if(!COLL.includes('recalls'))COLL.push('recalls');
+const expBands=()=>{const a=String(S.settings.expBands||'180,90,60,30,7').split(',').map(x=>+x.trim()).filter(x=>x>0&&isFinite(x));return[...new Set(a)].sort((x,y)=>y-x)};
+const expBandOf=d=>{if(d<0)return'expired';const b=expBands().slice().sort((x,y)=>x-y);for(const x of b)if(d<=x)return'<='+x;return'ok'};
+let expView='lots',expSel='';
+function expRows(){const m=lotStock(),cons=consLoc(),rows=[];
+ for(const k in m){const q=r3(m[k]);if(q<=0)continue;const [l,p,lot]=k.split('|');if(!lot)continue;const L=S.lots.find(x=>x.p===p&&x.no===lot);if(!L||!L.exp)continue;const pr=getById('products',p);if(!pr||pr.del)continue;
+  const loc=getById('locations',l);if(!loc||cons.has(l))continue;const d=daysTo(L.exp);
+  rows.push({p,lot,exp:L.exp,d,q,loc:l,locName:loc.name,quar:loc.type==='quarantine',val:r2(q*(pr.cost||0)),band:expBandOf(d),rc:recallHit(p,lot)})}
+ return rows.sort((a,b)=>a.d-b.d)}
+function expPage(){const tabs=`<div class="tb"><button class="${expView==='lots'?'':'b2'}" onclick="expView='lots';render()">Expiry</button><button class="${expView==='recalls'?'':'b2'}" onclick="expView='recalls';render()">Recalls</button></div>`;
+ return `<h2>Expiry and recalls</h2>${ro()}${tabs}${expView==='recalls'?recallPanel():expLots()}`}
+function expLots(){const R=expRows(),bands=expBands().slice().sort((a,b)=>a-b),cv=can('v:cost');
+ const keys=['expired'].concat(bands.map(x=>'<='+x),['ok']),lab=k=>k==='expired'?'Expired':k==='ok'?'Beyond '+bands[bands.length-1]+' days':'Within '+k.slice(2)+' days';
+ const sum=k=>R.filter(r=>r.band===k);const show=expSel?R.filter(r=>r.band===expSel):R.filter(r=>r.band!=='ok');
+ return `<p class="mu">Lots with an expiry date, grouped by days left. Change the day limits in Settings → Expiry alerts. Expired stock cannot be sold: the system skips expired lots.</p>
+ <div class="tb">${B('settings','<button class="b2" onclick="expSet()">Expiry alert limits</button>')}${expSel?'<button class="b2" onclick="expSel=\'\';render()">Show all alerts</button>':''}</div>
+ <div class="cards">${keys.map(k=>{const s=sum(k);return `<div class="card" style="cursor:pointer;${expSel===k?'outline:2px solid var(--pri,#3b82f6)':''}" onclick="expSel='${k}';render()"><small>${lab(k)}</small><b>${s.length}</b>${cv?'<small>'+money(r2(s.reduce((a,r)=>a+r.val,0)))+'</small>':''}</div>`}).join('')}</div>
+ <div class="tw pn"><table><tr><th>Product</th><th>Lot</th><th>Expires</th><th class="ra">Days</th><th class="ra">Qty</th><th>Where</th>${cv?'<th class="ra">Value</th>':''}<th></th></tr>${show.slice(0,300).map(r=>`<tr><td>${esc(prod(r.p).name)}${r.rc?' <span class="tag expired">recall '+esc(r.rc.no)+'</span>':''}</td><td>${esc(r.lot)}</td><td>${r.exp}</td><td class="ra">${r.d}</td><td class="ra">${r.q}</td><td>${esc(r.locName)}</td>${cv?`<td class="ra">${money(r.val)}</td>`:''}<td class="ra">${r.d<0&&!r.quar?B('stock.adjust',`<button class="sm" onclick="expWriteOff('${r.p}','${esc(r.lot)}','${r.loc}',${r.q})">Report for write-off</button>`):(r.d>=0&&r.d<=(bands[bands.length>1?1:0]||30)&&!r.quar?B('prod.edit',`<button class="b2 sm" onclick="expMarkdown('${r.p}')">Markdown</button>`):'')}</td></tr>`).join('')||'<tr><td colspan="8" class="mu">Nothing in this group.</td></tr>'}</table></div>`}
+window.expSet=()=>{if(!need('settings'))return;openForm('Expiry alert limits',[{k:'b',label:'Days before expiry, comma separated (for example 180,90,60,30,7)',val:expBands().join(',')}],o=>{const a=o.b.split(',').map(x=>+x.trim());if(!a.length||a.some(x=>!(x>0)||!isFinite(x)))throw new Error('Use whole numbers above zero, separated by commas.');S.settings.expBands=[...new Set(a)].sort((x,y)=>y-x).join(',');save();if(CLOUD)pushNow();render()},'Save')};
+/* expired stock goes to the damage workflow so a second person approves the write-off */
+window.expWriteOff=(p,lot,loc,q)=>{if(!need('stock.adjust'))return;if(S.dmgs.some(d=>d.p===p&&d.status==='pending'&&d.lots.some(l=>l.lot===lot)&&d.from===loc))return alert('This lot is already waiting for write-off approval.');
+ const rows=rowsAt(loc,p,lot);const have=r3(rows.reduce((a,r)=>a+r.q,0));if(have<=0)return alert('Nothing left to report.');
+ if(!confirm('Move '+have+' of '+prod(p).name+' lot '+lot+' to quarantine and ask for write-off approval?'))return;
+ const no=nextNo('DMG'),c=prod(p).cost||0,ql=qLoc(),lots=[];let n=have;const n0=S.moves.length;
+ try{for(const r of rows){if(n<=0)break;const t=r3(Math.min(r.q,n));mv(p,loc,-t,'dmg-hold',no,c,r.lot);mv(p,ql.id,t,'dmg-hold',no,c,r.lot);lots.push({lot:r.lot,q:t});n=r3(n-t)}}catch(e){S.moves.length=n0;return alert(e.message)}
+ S.dmgs.push({id:nid('DG'),no,branchId:cur(),p,q:have,from:loc,lots,cost:c,val:r2(have*c),why:'Expired',note:'Lot '+lot,status:'pending',date:today(),by:U.id,byName:U.name,t:now(),u:now()});log('expired stock reported',no+' '+prod(p).name+' '+lot);save();if(CLOUD)pushNow();render()};
+/* markdown: a normal price rule, so the POS applies it. It covers the whole product, so say so. */
+window.expMarkdown=p=>{if(!need('prod.edit'))return;const pr=prod(p),bands=expBands(),lim=bands[bands.length>1?bands.length-2:0]||30;
+ const fresh=expRows().filter(r=>r.p===p&&!r.quar&&r.d>lim).reduce((a,r)=>a+r.q,0);
+ openForm('Markdown '+pr.name,[{k:'pct',label:'Percent off'+(fresh>0?' (note: '+r3(fresh)+' units with a later expiry would also be cheaper)':''),type:'number',val:30},{k:'to',label:'Until (date)',type:'date',val:addDays(today(),Math.max(1,Math.min(30,lim)))}],o=>{
+  const v=+o.pct;if(!(v>0&&v<100))throw new Error('Percent must be between 0 and 100.');if(o.to&&o.to<today())throw new Error('The end date is in the past.');
+  S.prules.push({id:nid('PR'),name:'Expiry markdown '+pr.name,scope:'prod',key:p,kind:'pct',val:v,minQ:1,cust:'',from:today(),to:o.to||'',on:true,u:now()});log('expiry markdown',pr.name+' '+v+'%');save();if(CLOUD)pushNow();render()},'Create rule')};
+/* ---- recalls ---- */
+function recallHit(p,lot){return(S.recalls||[]).find(r=>!r.del&&r.status==='open'&&r.p===p&&(!r.lots.length||r.lots.includes(lot)))}
+function recallNew(){if(!need('qm.manage'))return;
+ openForm('Start a product recall',[{k:'p',label:'Product',type:'select',opts:prodOpts()},{k:'lots',label:'Lot numbers, comma separated (blank = every lot)'},{k:'sev',label:'Class',type:'select',opts:[['I','Class I: serious health risk'],['II','Class II: temporary or minor risk'],['III','Class III: unlikely to cause harm']]},{k:'why',label:'Reason'}],o=>{
+  if(!o.why.trim())throw new Error('Write the reason.');const lots=o.lots.split(',').map(x=>cleanLot(x.trim())).filter(Boolean);
+  for(const l of lots)if(!S.lots.some(z=>z.p===o.p&&z.no===l))throw new Error('Lot '+l+' does not exist for this product.');
+  S.recalls.push({id:nid('RC'),no:nextNo('RCL'),p:o.p,lots,sev:o.sev,why:o.why.trim(),status:'open',date:today(),by:U.id,byName:U.name,br:{},t:now(),u:now()});log('recall started',prod(o.p).name+' '+lots.join('/'));save();if(CLOUD)pushNow();render()},'Start recall')}
+function recallMatch(rc,lot){return!rc.lots.length||rc.lots.includes(lot)}
+function recallTrace(rc){const out=[];const add=(kind,doc,cust,date,l)=>(l.lots||[]).forEach(x=>{if(l.p===rc.p&&recallMatch(rc,x.lot))out.push({kind,doc:doc.no,cust:cust,date,lot:x.lot,q:x.q})});
+ S.sales.forEach(s=>s.lines.forEach(l=>add('Sale',s,s.custId&&s.custId!=='P_walkin'?pn(s.custId):'Walk-in',s.date,l)));
+ (S.dos||[]).forEach(d=>(d.lines||[]).forEach(l=>add('Delivery',d,pn(d.custId),d.date,l)));return out}
+function recallStock(rc){const m=lotStock(),out=[],cons=consLoc();for(const k in m){const q=r3(m[k]);if(q<=0)continue;const [l,p,lot]=k.split('|');if(p!==rc.p||!recallMatch(rc,lot)||!lot&&rc.lots.length)continue;const L=getById('locations',l);if(!L||cons.has(l))continue;out.push({loc:l,name:L.name,lot,q,quar:L.type==='quarantine'})}return out}
+window.recallHold=id=>{if(!need('stock.adjust'))return;const rc=getById('recalls',id);if(!rc||rc.status!=='open')return;
+ const rows=recallStock(rc).filter(r=>!r.quar&&!CONT.has((getById('locations',r.loc)||{}).type));if(!rows.length)return alert('No recalled stock outside quarantine at this branch.');
+ if(!confirm('Move '+r3(rows.reduce((a,r)=>a+r.q,0))+' units of '+prod(rc.p).name+' to quarantine?'))return;
+ const ql=qLoc(),c=prod(rc.p).cost||0,n0=S.moves.length;
+ try{rows.forEach(r=>{mv(rc.p,r.loc,-r.q,'recall-hold',rc.no,c,r.lot);mv(rc.p,ql.id,r.q,'recall-hold',rc.no,c,r.lot)})}catch(e){S.moves.length=n0;return alert(e.message)}
+ const b=rc.br[cur()]=rc.br[cur()]||{held:[],done:[]};rows.forEach(r=>b.held.push({lot:r.lot,q:r.q,cost:c}));b.date=today();b.by=U.name;touch(rc);log('recall stock held',rc.no+' '+rows.length+' lot row(s)');save();if(CLOUD)pushNow();render()};
+window.recallDispose=(id,mode)=>{if(!need('qm.manage'))return;const rc=getById('recalls',id),b=rc&&rc.br[cur()];if(!b)return;const held=b.held.filter(h=>!h.gone);if(!held.length)return alert('Nothing held at this branch.');
+ const ql=qLoc(),rec=locOf('receiving');if(mode==='release'&&!rec)return alert('No RECEIVING BAY location.');
+ if(!confirm((mode==='writeoff'?'Write off ':'Release ')+held.length+' held lot row(s)?'))return;
+ const n0=S.moves.length,j0=S.journals.length;let val=0;
+ try{held.forEach(h=>{mv(rc.p,ql.id,-h.q,'recall-'+mode,rc.no,h.cost,h.lot);if(mode==='release')mv(rc.p,rec.id,h.q,'recall-release',rc.no,h.cost,h.lot);else val+=h.q*h.cost});
+  val=r2(val);if(val>0)je(rc.no,'Recalled stock written off',[{acc:'5100',dr:val},{acc:'1200',cr:val}]);held.forEach(h=>{h.gone=mode});touch(rc);log('recall '+mode,rc.no);save();if(CLOUD)pushNow();render()}
+ catch(e){S.moves.length=n0;S.journals.length=j0;alert(e.message)}};
+window.recallClose=id=>{if(!need('qm.manage'))return;const rc=getById('recalls',id);if(!rc||rc.status!=='open')return;
+ const left=recallStock(rc).filter(r=>r.quar).reduce((a,r)=>a+r.q,0);if(left>0)return alert(r3(left)+' recalled units are still in quarantine. Write them off or release them first.');
+ const loose=recallStock(rc).filter(r=>!r.quar).reduce((a,r)=>a+r.q,0);if(loose>0)return alert(r3(loose)+' recalled units are still on the shelves. Hold them first.');
+ rc.status='closed';rc.closed=today();touch(rc);log('recall closed',rc.no);save();if(CLOUD)pushNow();render()};
+window.recallView=id=>{const rc=getById('recalls',id);if(!rc)return;const T=recallTrace(rc),S_=recallStock(rc);
+ modal(`<h3>${rc.no} · ${esc(prod(rc.p).name)}</h3><p class="mu">Class ${rc.sev} · ${rc.lots.length?'Lots '+esc(rc.lots.join(', ')):'Every lot'} · ${esc(rc.why)}</p>
+ <h4>Stock still here</h4><div class="tw"><table><tr><th>Where</th><th>Lot</th><th class="ra">Qty</th></tr>${S_.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.lot)}</td><td class="ra">${r.q}</td></tr>`).join('')||'<tr><td colspan="3" class="mu">None.</td></tr>'}</table></div>
+ <h4>Sold or delivered (who to contact)</h4><div class="tw"><table><tr><th>Type</th><th>Document</th><th>Customer</th><th>Date</th><th>Lot</th><th class="ra">Qty</th></tr>${T.map(t=>`<tr><td>${t.kind}</td><td>${esc(t.doc)}</td><td>${esc(t.cust)}</td><td>${t.date}</td><td>${esc(t.lot)}</td><td class="ra">${t.q}</td></tr>`).join('')||'<tr><td colspan="6" class="mu">No recorded sales of these lots.</td></tr>'}</table></div><div class="ac"><button onclick="closeM()">Close</button></div>`,true)};
+function recallPanel(){const L=S.recalls.filter(r=>!r.del).sort((a,b)=>b.t-a.t);
+ return `<p class="mu">A recall pulls stock of a product or specific lots off sale at each branch, shows who bought it, and ends when every unit is written off or released. Recalled lots are marked in the expiry list.</p><div class="tb">${B('qm.manage','<button onclick="recallNew()">+ Start a recall</button>')}</div>
+ <div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>Product</th><th>Lots</th><th>Class</th><th>Reason</th><th>Status</th><th></th></tr>${L.map(r=>{const b=r.br[cur()];const held=b?b.held.filter(h=>!h.gone).length:0;return `<tr><td>${r.no}</td><td>${r.date}</td><td>${esc(prod(r.p).name)}</td><td>${esc(r.lots.join(', ')||'all')}</td><td>${r.sev}</td><td>${esc(r.why)}</td><td><span class="tag">${r.status}</span></td><td class="ra"><button class="b2 sm" onclick="recallView('${r.id}')">Trace</button>${r.status==='open'?` ${B('stock.adjust',`<button class="sm" onclick="recallHold('${r.id}')">Hold stock here</button>`)}${held?` ${B('qm.manage',`<button class="b2 sm" onclick="recallDispose('${r.id}','writeoff')">Write off</button> <button class="b2 sm" onclick="recallDispose('${r.id}','release')">Release</button>`)}`:''} ${B('qm.manage',`<button class="b2 sm" onclick="recallClose('${r.id}')">Close</button>`)}`:''}</td></tr>`}).join('')||'<tr><td colspan="8" class="mu">No recalls.</td></tr>'}</table></div>`}
+
+/* ============ phase 9: demand forecast (moving average, smoothing, seasonality), accuracy, safety stock, EOQ ============ */
+const fcNum=(k,d)=>{const v=+S.settings[k];return v>=0&&isFinite(v)&&S.settings[k]!==undefined&&S.settings[k]!==''?v:d};
+const monthKey=d=>d.slice(0,7);
+const monthAdd=(k,n)=>{let [y,m]=k.split('-').map(Number);m+=n;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return y+'-'+String(m).padStart(2,'0')};
+const ZS={90:1.28,95:1.65,99:2.33};
+/* monthly sales units per product for complete months, from the stock ledger */
+function fcSeries(){const cur_=monthKey(today()),by={},first={};
+ for(const m of S.moves){if(!inSc(m.branchId,scope()))continue;if(m.type!=='sale'&&m.type!=='delivery'&&!(m.type==='return'&&m.q>0))continue;const k=monthKey(m.date||'');if(!k||k>=cur_)continue;
+  const o=by[m.p]=by[m.p]||{};o[k]=(o[k]||0)+(m.type==='return'?-m.q:-m.q)}
+ return by}
+const fcMean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+const fcSD=a=>{if(a.length<2)return 0;const m=fcMean(a);return Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/(a.length-1))};
+function fcSES(a,al){if(!a.length)return 0;let l=a[0];for(let i=1;i<a.length;i++)l=al*a[i]+(1-al)*l;return l}
+/* build the full list of complete months from first sale to last complete month, zeros included */
+function fcFull(o,upto){const ks=Object.keys(o).sort();if(!ks.length)return{keys:[],v:[]};const keys=[];for(let k=ks[0];k<=upto;k=monthAdd(k,1))keys.push(k);return{keys,v:keys.map(k=>Math.max(0,o[k]||0))}}
+function fcOne(o,al,target){const up=monthAdd(monthKey(today()),-1),F=fcFull(o,up),v=F.v,n=v.length;if(n<2)return{n,ok:false,v};
+ /* seasonal index for the target calendar month: needs two or more years of history */
+ const calIdx=k=>{const mm=k.slice(5);const same=F.keys.map((kk,i)=>kk.slice(5)===mm?v[i]:null).filter(x=>x!==null);return same.length>=2&&n>=24&&fcMean(v)>0?fcMean(same)/fcMean(v):1};
+ const fc=(arr,keyNext,useSeas)=>{const ma=fcMean(arr.slice(-3)),ses=fcSES(arr,al);return{ma,ses}};
+ /* backtest the last 3 complete months: forecast each from the data before it */
+ let eMA=0,eSES=0,act=0,bMA=0,bSES=0;const bt=Math.min(3,n-2);
+ for(let i=n-bt;i<n;i++){const pre=v.slice(0,i),f=fc(pre);act+=v[i];eMA+=Math.abs(f.ma-v[i]);eSES+=Math.abs(f.ses-v[i]);bMA+=f.ma-v[i];bSES+=f.ses-v[i]}
+ const f=fc(v),nextKey=monthAdd(up,1),si=calIdx(nextKey);
+ const wMA=act>0?eMA/act:null,wSES=act>0?eSES/act:null;const best=wSES!==null&&wMA!==null&&wSES<=wMA?'smoothing':'moving average';
+ const base=best==='smoothing'?f.ses:f.ma;
+ return{ok:true,n,v,ma:f.ma,ses:f.ses,si,seasonal:si!==1,best,wape:best==='smoothing'?wSES:wMA,bias:act>0?(best==='smoothing'?bSES:bMA)/act:null,next:Math.max(0,base*si),sd:fcSD(v.slice(-12)),avg:fcMean(v.slice(-12))}}
+function fcData(){const al=Math.min(0.9,Math.max(0.05,fcNum('fcAlpha',0.3))),lead=opsNum('leadDays',7),z=ZS[S.settings.fcService]||1.65,S_=fcNum('orderCost',2000),h=Math.max(0.01,fcNum('holdPct',20)/100);
+ const by=fcSeries(),on={},inc={};for(const x of S.moves)if(inSc(x.branchId,scope()))on[x.p]=(on[x.p]||0)+x.q;
+ S.po.filter(o=>inS(o)&&poOpen(o)).forEach(o=>o.lines.forEach(l=>inc[l.p]=(inc[l.p]||0)+Math.max(0,l.q-l.rec)));
+ const rows=[];
+ for(const p of S.products){if(pHidden(p))continue;const o=by[p.id];if(!o)continue;const f=fcOne(o,al,null);if(!f.ok||f.avg<=0&&f.next<=0)continue;
+  const L=(+p.lead>0?+p.lead:lead),dm=f.next/30,sdm=f.sd/Math.sqrt(30),ss=Math.ceil(z*sdm*Math.sqrt(L)),rop=Math.ceil(dm*L+ss);
+  const D=f.avg*12,eoq=p.cost>0&&D>0?Math.max(1,Math.ceil(Math.sqrt(2*D*S_/(p.cost*h)))):Math.ceil(f.next);
+  const pos=r3((on[p.id]||0)+(inc[p.id]||0));
+  const sug=pos<=rop?Math.max(1,Math.ceil(rop+eoq-pos)):0;
+  rows.push({p,f,L,ss,rop,eoq,on:r3(on[p.id]||0),inc:r3(inc[p.id]||0),pos,sug,cover:dm>0?Math.round((on[p.id]||0)/dm):null})}
+ return{rows,al,z,S_,h,lead}}
+let fcFilter='order';
+function fcPage(){if(!can('v:stock'))return '<p class="mu">No permission.</p>';const D=fcData(),all=D.rows;const R=(fcFilter==='order'?all.filter(r=>r.sug>0):all).sort((a,b)=>b.sug*b.p.cost-a.sug*a.p.cost||b.f.next-a.f.next);
+ const wp=all.filter(r=>r.f.wape!==null),acc=wp.length?1-wp.reduce((a,r)=>a+r.f.wape,0)/wp.length:null;
+ const pct=x=>x===null||x===undefined?'':Math.round(x*100)+'%';
+ return `<h2>Forecast and replenishment</h2>${ro()}<p class="mu">Demand is the units sold per complete month. Each product uses the better of a 3-month moving average and exponential smoothing, judged on the last 3 months. A seasonal factor is used only when there are two or more years of sales. Safety stock covers ${Math.round(D.z>2?99:D.z>1.5?95:90)}% of lead-time swings. Order size (EOQ) uses ${money(D.S_)} per order and ${Math.round(D.h*100)}% yearly holding cost.</p>
+ <div class="cards"><div class="card"><small>Products forecast</small><b>${all.length}</b></div><div class="card"><small>Need an order now</small><b>${all.filter(r=>r.sug>0).length}</b></div><div class="card"><small>Forecast accuracy (last 3 months)</small><b>${acc===null?'n/a':pct(Math.max(0,acc))}</b></div></div>
+ <div class="tb"><button class="b2" onclick="fcFilter=fcFilter==='order'?'all':'order';render()">Showing: ${fcFilter==='order'?'products to order':'all products'}</button>${B('settings','<button class="b2" onclick="fcSet()">Forecast settings</button>')}${B('po.create',`<button onclick="fcMakePO()">Create draft purchase orders</button>`)}</div>
+ <div class="tw pn"><table><tr><th>Product</th><th class="ra">Avg / month</th><th class="ra">Next month</th><th>Method</th><th class="ra">Error</th><th class="ra">Lead days</th><th class="ra">Safety</th><th class="ra">Reorder at</th><th class="ra">On hand + on order</th><th class="ra">Order size</th><th class="ra">Order now</th></tr>${R.slice(0,300).map(r=>`<tr><td>${esc(r.p.name)}${r.f.seasonal?' <span class="tag partial">seasonal ×'+r2(r.f.si)+'</span>':''}${r.f.n<4?' <span class="tag">short history</span>':''}</td><td class="ra">${r2(r.f.avg)}</td><td class="ra">${Math.round(r.f.next)}</td><td>${r.f.best}</td><td class="ra">${pct(r.f.wape)}</td><td class="ra">${r.L}</td><td class="ra">${r.ss}</td><td class="ra">${r.rop}</td><td class="ra">${r.pos}</td><td class="ra">${r.eoq}</td><td class="ra"><b>${r.sug||''}</b></td></tr>`).join('')||'<tr><td colspan="11" class="mu">Nothing to order. Forecasts need at least two complete months of sales.</td></tr>'}</table></div>`}
+window.fcSet=()=>{if(!need('settings'))return;openForm('Forecast settings',[{k:'al',label:'Smoothing weight (0.05 to 0.9; higher follows recent months more)',val:String(fcNum('fcAlpha',0.3))},{k:'sv',label:'Service level',type:'select',opts:[['90','90%'],['95','95%'],['99','99%']],val:String(S.settings.fcService||95)},{k:'oc',label:'Cost of placing one order',val:String(fcNum('orderCost',2000))},{k:'hp',label:'Yearly holding cost, % of stock value',val:String(fcNum('holdPct',20))},{k:'ld',label:'Default lead time in days',val:String(opsNum('leadDays',7))}],o=>{
+  const al=+o.al,oc=+o.oc,hp=+o.hp,ld=+o.ld;if(!(al>=0.05&&al<=0.9))throw new Error('Smoothing weight must be between 0.05 and 0.9.');if(!(oc>=0)||!(hp>0&&hp<=100)||!(ld>0))throw new Error('Check the order cost, holding cost and lead time.');
+  S.settings.fcAlpha=al;S.settings.fcService=+o.sv;S.settings.orderCost=oc;S.settings.holdPct=hp;S.settings.leadDays=ld;save();if(CLOUD)pushNow();render()},'Save')};
+window.fcMakePO=()=>{if(!need('po.create'))return;const R=fcData().rows.filter(r=>r.sug>0);if(!R.length)return alert('Nothing to order.');
+ if(!confirm('Create draft purchase orders for '+R.length+' product(s)? They stay as drafts until you confirm them.'))return;
+ const res=postReorder(R.map(r=>({p:r.p.id,q:r.sug})));save();if(CLOUD)pushNow();alert((res.made.length?'Created: '+res.made.join(', ')+'. ':'')+(res.skip.length?'No vendor set for: '+res.skip.slice(0,8).join(', ')+(res.skip.length>8?'…':'')+'.':''));render()};
+
+/* ============ online store: ERP side. Catalogue publishing, web orders -> delivery orders, status sync ============ */
+const WEBX=new Set(['quarantine','issuing','dispatch','receiving']);
+function webAvail(b){const m=lotStock(b),cons=consLoc(),by={};
+ for(const k in m){const q=m[k];if(q<=0)continue;const [l,p]=k.split('|');const L=getById('locations',l);if(!L||cons.has(l)||WEBX.has(L.type)||CONT.has(L.type))continue;by[p]=r3((by[p]||0)+q)}
+ for(const d of S.dos)if(d.branchId===b&&d.status==='draft')for(const l of d.lines||[])if(by[l.p])by[l.p]=r3(by[l.p]-(l.q||0));
+ const rs=xfReserved(b);for(const p in rs)if(by[p])by[p]=r3(by[p]-rs[p]);return by}
+let webLoaded=false,webTab='orders',webRows=[],webFilter='open',webMsg='',webQ='',webBusy=false;
+function webSB(){if(!CLOUD)throw new Error('The online store needs the cloud connection. Sign in with internet.');return SB}
+const webErr=r=>{if(r.error)throw new Error(r.error.message||String(r.error));return r.data};
+async function webLoad(){try{webBusy=true;const d=webErr(await webSB().from('web_orders').select('*').order('created_at',{ascending:false}).limit(300));webRows=d||[];webMsg=''}catch(e){webMsg=e.message}finally{webBusy=false;if(page==='web')render()}}
+function webPage(){if(!can('v:web'))return '<p class="mu">You do not have permission for web orders.</p>';
+ const tabs=`<div class="tb"><button class="${webTab==='orders'?'':'b2'}" onclick="webTab='orders';webLoad()">Orders</button><button class="${webTab==='cat'?'':'b2'}" onclick="webTab='cat';render()">Catalogue</button><button class="${webTab==='set'?'':'b2'}" onclick="webTab='set';render()">Store settings</button></div>`;
+ return `<h2>Online store</h2>${ro()}${tabs}${webMsg?`<p class="mu"><b>${esc(webMsg)}</b></p>`:''}${webTab==='cat'?webCat():webTab==='set'?webSet():webOrders()}`}
+function webOrders(){if(!webLoaded&&CLOUD&&!webBusy){webLoaded=true;setTimeout(webLoad,0)}const L=webRows.filter(o=>webFilter==='all'||(webFilter==='open'?['new','confirmed','packed','out'].includes(o.status):o.status===webFilter));
+ const T={new:'new',confirmed:'confirmed',packed:'packing',out:'out for delivery',delivered:'delivered',cancelled:'cancelled'};
+ return `<div class="tb"><select onchange="webFilter=this.value;render()">${['open','new','delivered','cancelled','all'].map(x=>`<option value="${x}" ${webFilter===x?'selected':''}>${x==='open'?'Open orders':x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select><button class="b2" onclick="webLoad()">${webBusy?'Loading…':'Refresh'}</button>${B('do.create','<button class="b2" onclick="webSync()">Update statuses from deliveries</button>')}</div>
+ <div class="tw pn"><table><tr><th>Order</th><th>Placed</th><th>Customer</th><th>Items</th><th class="ra">Total</th><th>Payment</th><th>Status</th><th></th></tr>${L.map(o=>`<tr><td>${esc(o.order_no)}${o.erp_do?'<br><small class="mu">'+esc(o.erp_do)+'</small>':''}</td><td>${esc(String(o.created_at).slice(0,16).replace('T',' '))}</td><td>${esc(o.customer_name)}<br><small class="mu">${esc(o.phone)}</small></td><td>${o.items.map(i=>esc(i.name)+' × '+i.q).join(', ')}</td><td class="ra">${money(o.total)}</td><td>${o.pay_method==='cod'?'Pay on delivery':'Card'} <span class="tag">${o.pay_status}</span></td><td><span class="tag">${T[o.status]||o.status}</span></td><td class="ra"><button class="b2 sm" onclick="webView('${o.id}')">Open</button>${o.status==='new'?B('do.create',` <button class="sm" onclick="webConfirm('${o.id}')">Confirm</button> <button class="b2 sm" onclick="webCancel('${o.id}')">Cancel</button>`):''}</td></tr>`).join('')||`<tr><td colspan="8" class="mu">${webRows.length?'No orders in this group.':'No orders loaded yet. Press Refresh.'}</td></tr>`}</table></div>`}
+window.webView=id=>{const o=webRows.find(x=>x.id===id);if(!o)return;modal(`<h3>${esc(o.order_no)}</h3><p><b>${esc(o.customer_name)}</b> · ${esc(o.phone)}${o.email?' · '+esc(o.email):''}<br>${esc(o.address)}${o.city?', '+esc(o.city):''}</p>${o.note?`<p class="mu">Note: ${esc(o.note)}</p>`:''}<div class="tw"><table><tr><th>Item</th><th class="ra">Qty</th><th class="ra">Price</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td class="ra">${i.q}</td><td class="ra">${money(i.price)}</td></tr>`).join('')}<tr><td colspan="2">Delivery</td><td class="ra">${money(o.delivery_fee)}</td></tr><tr><td colspan="2"><b>Total</b></td><td class="ra"><b>${money(o.total)}</b></td></tr></table></div><p class="mu">${o.pay_method==='cod'?'Pay on delivery':'Card payment'} · ${o.pay_status}${o.pay_ref?' · ref '+esc(o.pay_ref):''}</p><div class="ac"><button onclick="closeM()">Close</button></div>`,true)};
+function webCust(o){const ph=o.phone.replace(/\D/g,'').slice(-9);let c=S.partners.find(p=>!p.del&&p.type!=='vendor'&&(p.phone||'').replace(/\D/g,'').slice(-9)===ph&&ph.length>=7);
+ if(!c){c={id:nid('C'),name:o.customer_name,type:'customer',phone:o.phone,email:o.email||'',disc:0,terms:0,u:now()};S.partners.push(c)}return c}
+window.webConfirm=async id=>{if(!need('do.create'))return;const o=webRows.find(x=>x.id===id);if(!o||o.status!=='new')return;if(webBusy)return;
+ if((S.settings.webBranch||cur())!==cur())return alert('Confirm web orders at the web branch: '+brName(S.settings.webBranch));
+ for(const i of o.items)if(!getById('products',i.p))return alert('Product '+i.name+' no longer exists in the ERP.');
+ if(o.pay_method==='paystack'&&o.pay_status!=='paid'&&!confirm('This card order has NOT been paid yet. Confirm anyway?'))return;
+ webBusy=true;const n0=S.partners.length;let d=null;
+ try{const c=webCust(o);d={id:nid('DO'),no:nextNo('DO'),branchId:cur(),date:today(),t:now(),custId:c.id,x:{},lines:o.items.map(i=>({p:i.p,q:+i.q,price:+i.price,d:0})),picks:[],status:'draft',u:now(),by:U.id,webNo:o.order_no,webId:o.id,webPaid:o.pay_status==='paid'?o.pay_ref||'paid':'',webFee:+o.delivery_fee||0,webAddr:o.address+(o.city?', '+o.city:''),webAmt:+o.total||0};
+  S.dos.push(d);webErr(await webSB().rpc('web_set_status',{oid:o.id,st:'confirmed',do_no:d.no,cust:c.id}));
+  log('web order confirmed',o.order_no+' → '+d.no);fire('do.created',d);save();alert(o.order_no+' confirmed as delivery order '+d.no+'.'+(o.delivery_fee>0?' Delivery fee '+money(o.delivery_fee)+' will be added to the invoice when it is delivered.':'')+(d.webPaid?' It was paid by card ('+d.webPaid+'): do not collect payment again.':''))}
+ catch(e){if(d){const i=S.dos.indexOf(d);if(i>=0)S.dos.splice(i,1)}S.partners.length=n0;alert(e.message)}
+ finally{webBusy=false}await webLoad()};
+window.webCancel=async id=>{if(!need('do.create'))return;const o=webRows.find(x=>x.id===id);if(!o||o.status!=='new')return;if(!confirm('Cancel '+o.order_no+'? The stock goes back on the web shelf.'))return;
+ try{webErr(await webSB().rpc('web_set_status',{oid:id,st:'cancelled'}));log('web order cancelled',o.order_no)}catch(e){alert(e.message)}await webLoad()};
+window.webSync=async()=>{if(!need('do.create'))return;let n=0;
+ try{for(const o of webRows.filter(x=>['confirmed','packed','out'].includes(x.status)&&x.erp_do)){const d=S.dos.find(z=>z.no===o.erp_do);if(!d)continue;
+  const want=d.status==='cancelled'?'cancelled':d.status==='delivered'?'delivered':d.status==='loaded'?'out':d.status==='picked'?'packed':'confirmed';if(want===o.status)continue;
+  try{webErr(await webSB().rpc('web_set_status',{oid:o.id,st:want}));n++}catch(e){/* a step that is not allowed is skipped; the next press retries */}}
+  webMsg=n+' order(s) updated.'}catch(e){webMsg=e.message}await webLoad()};
+/* ---- catalogue ---- */
+function webCat(){const q=webQ.toLowerCase(),av=webAvail(S.settings.webBranch||cur());
+ const L=S.products.filter(p=>!pHidden(p)&&(!q||(p.name+' '+(p.sku||'')+' '+(p.category||'')).toLowerCase().includes(q)));const shown=S.products.filter(p=>!pHidden(p)&&p.webShow).length;
+ return `<p class="mu">Tick the products to sell online, then press <b>Publish to web</b>. Customers see the name, picture, price and what is left. ${shown} product(s) ticked. Stock is counted at the web branch (${esc(brName(S.settings.webBranch||cur()))}) after delivery orders, transfers and unconfirmed web orders. Prices are the selling price after price rules that need no customer and no minimum quantity (such as category offers and expiry markdowns). Press Publish again after a rule changes.</p>
+ <div class="tb"><input placeholder="Search products" value="${esc(webQ)}" onchange="webQ=this.value;render()">${B('prod.edit',`<button class="b2" onclick="webTickAll(true)">Tick all shown</button><button class="b2" onclick="webTickAll(false)">Untick all shown</button>`)}${B('prod.edit','<button onclick="webPublish()">Publish to web</button>')}</div>
+ <div class="tw pn"><table><tr><th>Online</th><th>Product</th><th>Category</th><th class="ra">Price</th><th class="ra">Available</th><th>Picture</th></tr>${L.slice(0,200).map(p=>`<tr><td><input type="checkbox" ${p.webShow?'checked':''} onchange="webTick('${p.id}',this.checked)"></td><td>${esc(p.name)}</td><td>${esc(p.category||'')}</td><td class="ra">${money(p.price)}</td><td class="ra">${Math.max(0,av[p.id]||0)}</td><td>${/^https:\/\//.test(p.img||'')?'yes':'<span class="mu">none</span>'}</td></tr>`).join('')||'<tr><td colspan="6" class="mu">No products.</td></tr>'}</table></div>${L.length>200?'<p class="mu">First 200 shown. Search to narrow.</p>':''}`}
+window.webTick=(id,v)=>{if(!can('prod.edit'))return;const p=getById('products',id);if(!p)return;p.webShow=!!v;touch(p);save()};
+window.webTickAll=v=>{if(!need('prod.edit'))return;const q=webQ.toLowerCase();const L=S.products.filter(p=>!pHidden(p)&&(!q||(p.name+' '+(p.sku||'')+' '+(p.category||'')).toLowerCase().includes(q)));if(!confirm((v?'Tick ':'Untick ')+L.length+' product(s)?'))return;L.forEach(p=>{if(!!p.webShow!==v){p.webShow=v;touch(p)}});save();render()};
+window.webPublish=async()=>{if(!need('prod.edit'))return;if(webBusy)return;const b=S.settings.webBranch||cur();if(b!==cur())return alert('Publish from the web branch: '+brName(b));
+ webBusy=true;try{const sb=webSB(),open={};const oq=webErr(await sb.rpc('web_open_qty'))||[];oq.forEach(r=>open[r.p]=+r.q);
+  const av=webAvail(b),rows=[],hide=[];
+  for(const p of S.products){if(p.webShow&&!pHidden(p)){rows.push({id:p.id,sku:p.sku||'',name:p.name,category:p.category||'',subcategory:p.sub||'',price:r2(+(plPrice(p,1,'').price)||0),stock:Math.max(0,Math.floor((av[p.id]||0)-(open[p.id]||0))),descr:String(p.descr||'').slice(0,500),img:/^https:\/\//.test(p.img||'')?p.img:'',visible:true,updated_at:new Date().toISOString()});p.webPub=true}
+   else if(p.webPub){hide.push({id:p.id,sku:p.sku||'',name:p.name,price:r2(+p.price||0),stock:0,visible:false,updated_at:new Date().toISOString()});p.webPub=false}}
+  const all=rows.concat(hide);for(let i=0;i<all.length;i+=400)webErr(await sb.from('web_products').upsert(all.slice(i,i+400),{onConflict:'id'}));
+  all.forEach(r=>{const p=getById('products',r.id);if(p)touch(p)});log('web catalogue published',rows.length+' shown, '+hide.length+' hidden');save();webMsg='Published '+rows.length+' product(s), hid '+hide.length+'.'}
+ catch(e){webMsg=e.message}finally{webBusy=false;render()}};
+/* ---- settings ---- */
+let webCfgRow=null;
+function webSet(){if(!webCfgRow&&CLOUD&&!webBusy)webCfgLoad();const c=webCfgRow;
+ return `<p class="mu">The store stays <b>closed</b> until you open it here. Orders are checked and priced by the database, not by the customer's browser.</p>
+ ${c?`<div class="pn"><p>Store: <b>${c.enabled?'OPEN':'closed'}</b> · Delivery fee ${money(c.delivery_fee)} · Free delivery over ${c.free_over>0?money(c.free_over):'never'} · Limit ${c.max_per_hour} orders per hour</p><div class="tb">${B('settings','<button onclick="webCfgEdit()">Change store settings</button>')}</div></div>`:'<p class="mu">Loading… (needs internet and supabase_ecommerce.sql run in Supabase)</p>'}
+ <div class="pn"><p>Web branch (the branch that fills web orders): <b>${esc(brName(S.settings.webBranch||cur()))}</b></p><div class="tb">${B('settings','<button class="b2" onclick="webBranchHere()">Use this branch</button>')}</div></div>
+ <div class="pn"><p>Store address for customers: <code>store.html</code> next to the ERP (for example https://your-site/store.html).</p></div>`}
+async function webCfgLoad(){try{webBusy=true;const d=webErr(await webSB().from('web_config').select('*').eq('id',1).single());webCfgRow=d}catch(e){webMsg=e.message}finally{webBusy=false;if(page==='web')render()}}
+window.webCfgEdit=()=>{if(!need('settings')||!webCfgRow)return;const c=webCfgRow;openForm('Store settings',[{k:'en',label:'Store',type:'select',opts:[['0','Closed'],['1','Open']],val:c.enabled?'1':'0'},{k:'fee',label:'Delivery fee',val:String(c.delivery_fee)},{k:'free',label:'Free delivery over (0 = never)',val:String(c.free_over)},{k:'max',label:'Most orders per hour (whole store)',val:String(c.max_per_hour)}],async o=>{
+  const fee=+o.fee,fr=+o.free,mx=Math.floor(+o.max);if(!(fee>=0)||!(fr>=0)||!(mx>0))throw new Error('Check the numbers.');
+  webErr(await webSB().from('web_config').update({enabled:o.en==='1',delivery_fee:fee,free_over:fr,max_per_hour:mx}).eq('id',1));log('web store settings',o.en==='1'?'opened':'closed');webCfgRow=null;render()},'Save')};
+window.webBranchHere=()=>{if(!need('settings'))return;S.settings.webBranch=cur();save();if(CLOUD)pushNow();render()};
+
+/* ============ phase 10: inventory reports (aging, turnover, fill rate, stockout rate, saved reports) ============ */
+if(!COLL.includes('sreps'))COLL.push('sreps');
+const csvText=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+window.repCsv=(name,head,rows)=>dl(name+'-'+today()+'.csv',csvText([head].concat(rows)),'text/csv');
+let repTab='age',repDays=90,_repLast=null;
+const AGE_B=[[30,'0-30'],[60,'31-60'],[90,'61-90'],[180,'91-180'],[365,'181-365'],[1e9,'Over 365']];
+/* quantity on hand per product, own stock only (consignment left out) */
+function repOwn(){const cons=consLoc(),by={};for(const m of S.moves){if(!inSc(m.branchId,scope())||cons.has(m.loc))continue;by[m.p]=r3((by[m.p]||0)+m.q)}return by}
+/* aging: remaining stock is the newest purchases (FIFO); age counted from each layer's date */
+function agingData(){const own=repOwn(),ml={};for(const m of S.moves)if(inSc(m.branchId,scope()))(ml[m.p]=ml[m.p]||[]).push(m);
+ const rows=[],tot=Array(AGE_B.length+1).fill(0);
+ for(const p of S.products){if(pHidden(p))continue;const q=own[p.id]||0;if(q<=0)continue;const lay=valLayers(p.id,q,ml[p.id]||[]),b=Array(AGE_B.length+1).fill(0);
+  for(const l of lay){const i=l.est||!l.date?AGE_B.length:AGE_B.findIndex(x=>dayDiff(l.date,today())<=x[0]);b[i]=r2(b[i]+l.q*l.cost)}
+  b.forEach((v,i)=>tot[i]=r2(tot[i]+v));rows.push({p,q,b,v:r2(b.reduce((a,x)=>a+x,0)),old:r2(b[3]+b[4]+b[5])})}
+ return{rows:rows.sort((a,b)=>b.old-a.old||b.v-a.v),tot}}
+/* sales and stock history for turnover and stockouts, one pass */
+function repAgg(days){const from=addDays(today(),-days),sold={},net={},lastSale={},lastRec={},ml={},cons=consLoc();
+ for(const m of S.moves){if(!inSc(m.branchId,scope())||cons.has(m.loc))continue;const d=m.date||'';(ml[m.p]=ml[m.p]||[]).push(m);
+  if((m.type==='sale'||m.type==='delivery')&&m.q<0){if(d>=from)sold[m.p]=r3((sold[m.p]||0)-m.q);if(d>(lastSale[m.p]||''))lastSale[m.p]=d}
+  if(m.type==='return'&&m.q>0&&d>=from)sold[m.p]=r3((sold[m.p]||0)-m.q);
+  if(m.type==='receipt'&&d>(lastRec[m.p]||''))lastRec[m.p]=d;
+  if(d>=from)net[m.p]=r3((net[m.p]||0)+m.q)}
+ return{from,sold,net,lastSale,lastRec,ml}}
+function turnData(days){const A=repAgg(days),own=repOwn(),rows=[];
+ for(const p of S.products){if(pHidden(p))continue;const close=own[p.id]||0,s=A.sold[p.id]||0;if(close<=0&&s<=0)continue;const open=r3(close-(A.net[p.id]||0)),avg=Math.max(0,(open+close)/2);
+  const turns=avg>0&&s>0?s/avg*(365/days):null,cover=s>0?Math.round(close/(s/days)):null;
+  rows.push({p,open,close,sold:s,avg:r3(avg),turns,dio:turns?Math.round(365/turns):null,cover,cost:r2(s*(p.cost||0)),val:r2(Math.max(0,close)*(p.cost||0))})}
+ const cogs=rows.reduce((a,r)=>a+r.cost,0),inv=rows.reduce((a,r)=>a+r.val,0);
+ return{rows:rows.sort((a,b)=>(b.val)-(a.val)),cogs:r2(cogs),inv:r2(inv),turns:inv>0?cogs/inv*(365/days):null}}
+/* stockout: for products that sold in the period, the share of days they were at zero or below */
+function stockoutData(days){const A=repAgg(days),from=A.from,rows=[];
+ for(const p of S.products){if(pHidden(p)||!(A.sold[p.id]>0))continue;const ms=(A.ml[p.id]||[]).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.t-b.t);
+  let q=ms.reduce((a,m)=>a+m.q,0)-ms.filter(m=>(m.date||'')>=from).reduce((a,m)=>a+m.q,0);
+  const first=ms.length?ms[0].date||from:from;let day=from,oos=0;const byDay={};ms.filter(m=>(m.date||'')>=from).forEach(m=>(byDay[m.date]=byDay[m.date]||[]).push(m));
+  for(let i=0;i<days;i++){const d=addDays(from,i);(byDay[d]||[]).forEach(m=>q=r3(q+m.q));if(q<=0&&d>=first)oos++}
+  rows.push({p,oos,rate:oos/days,now:q})}
+ const n=rows.length,days_=rows.reduce((a,r)=>a+r.oos,0);return{rows:rows.filter(r=>r.oos>0).sort((a,b)=>b.oos-a.oos),n,rate:n?days_/(n*days):0,nowOut:rows.filter(r=>r.now<=0).length}}
+/* fill rate: units actually picked for delivery orders delivered in the period, against units ordered */
+function fillData(days){const from=addDays(today(),-days),rows=[];let ord=0,fil=0,full=0,lines=0;
+ for(const d of S.dos){if(!inS(d)||d.status!=='delivered'||(d.date||'')<from)continue;const pk={};(d.picks||[]).forEach(x=>pk[x.p]=r3((pk[x.p]||0)+x.q));
+  for(const l of d.lines||[]){const o=+l.q||0,f=d.picks&&d.picks.length?Math.min(o,pk[l.p]||0):o;ord+=o;fil+=f;lines++;if(f>=o)full++;if(f<o)rows.push({d,p:l.p,o,f})}}
+ return{ord:r3(ord),fil:r3(fil),rate:ord>0?fil/ord:null,lineRate:lines?full/lines:null,lines,short:rows}}
+const rpct=x=>x===null||x===undefined?'n/a':(Math.round(x*1000)/10)+'%';
+function repPage(){if(!can('v:stock'))return '<p class="mu">No permission.</p>';const cv=can('v:cost');
+ const tabs=[['age','Stock aging'],['turn','Turnover'],['svc','Fill rate and stockouts'],['mine','My reports']];
+ const bar=`<div class="tb">${tabs.map(t=>`<button class="${repTab===t[0]?'':'b2'}" onclick="repTab='${t[0]}';render()">${t[1]}${t[0]==='mine'&&repDue().length?' ('+repDue().length+' due)':''}</button>`).join('')}${repTab==='turn'||repTab==='svc'?`<select onchange="repDays=+this.value;render()">${[30,90,180,365].map(d=>`<option value="${d}" ${repDays===d?'selected':''}>Last ${d} days</option>`).join('')}</select>`:''}</div>`;
+ let body='';
+ if(!cv&&repTab!=='svc'&&repTab!=='mine')body='<p class="mu">These reports show stock values, which your role cannot see.</p>';
+ else if(repTab==='age'){const D=agingData(),H=['Product','Qty'].concat(AGE_B.map(x=>x[1]+' days')).concat(['Unknown age','Total']);_repLast={n:'stock-aging',h:H,r:D.rows.map(r=>[r.p.name,r.q].concat(r.b).concat([r.v]))};
+  body=`<p class="mu">Value at cost, grouped by how long the stock has been here. The newest purchases are assumed to be what is left (FIFO). Stock with no purchase record is shown as unknown age.</p><div class="cards">${AGE_B.map((x,i)=>`<div class="card"><small>${x[1]} days</small><b>${money(D.tot[i])}</b></div>`).join('')}</div><div class="tb"><button class="b2" onclick="repCsv(_repLast.n,_repLast.h,_repLast.r)">Download CSV</button></div><div class="tw pn"><table><tr>${H.map((h,i)=>`<th class="${i?'ra':''}">${h}</th>`).join('')}</tr>${D.rows.slice(0,300).map(r=>`<tr><td>${esc(r.p.name)}</td><td class="ra">${r.q}</td>${r.b.map(v=>`<td class="ra">${v?money(v):''}</td>`).join('')}<td class="ra"><b>${money(r.v)}</b></td></tr>`).join('')||'<tr><td colspan="10" class="mu">No stock.</td></tr>'}</table></div>`}
+ else if(repTab==='turn'){const D=turnData(repDays),H=['Product','Opening qty','Closing qty','Sold','Turns per year','Days of stock','Cost of goods sold','Stock value'];_repLast={n:'turnover',h:H,r:D.rows.map(r=>[r.p.name,r.open,r.close,r.sold,r.turns===null?'':r2(r.turns),r.dio===null?'':r.dio,r.cost,r.val])};
+  body=`<p class="mu">Turns per year = units sold ÷ average stock, scaled to a year. Days of stock = 365 ÷ turns. Stock with no sales in the period has no turnover figure.</p><div class="cards"><div class="card"><small>Cost of goods sold</small><b>${money(D.cogs)}</b></div><div class="card"><small>Stock value now</small><b>${money(D.inv)}</b></div><div class="card"><small>Overall turns per year</small><b>${D.turns===null?'n/a':r2(D.turns)}</b></div></div><div class="tb"><button class="b2" onclick="repCsv(_repLast.n,_repLast.h,_repLast.r)">Download CSV</button></div><div class="tw pn"><table><tr>${H.map((h,i)=>`<th class="${i?'ra':''}">${h}</th>`).join('')}</tr>${D.rows.slice(0,300).map(r=>`<tr><td>${esc(r.p.name)}</td><td class="ra">${r.open}</td><td class="ra">${r.close}</td><td class="ra">${r.sold}</td><td class="ra">${r.turns===null?'':r2(r.turns)}</td><td class="ra">${r.dio===null?'':r.dio}</td><td class="ra">${money(r.cost)}</td><td class="ra">${money(r.val)}</td></tr>`).join('')}</table></div>`}
+ else if(repTab==='svc'){const F=fillData(repDays),O=stockoutData(repDays),H=['Product','Days at zero','Share of period','Out now'];_repLast={n:'stockouts',h:H,r:O.rows.map(r=>[r.p.name,r.oos,rpct(r.rate),r.now<=0?'yes':''])};
+  body=`<p class="mu">Fill rate: units delivered against units ordered on delivery orders delivered in the period. Stockout rate: for products that sold in the period, the share of days they had nothing on the shelf.</p><div class="cards"><div class="card"><small>Fill rate (units)</small><b>${rpct(F.rate)}</b></div><div class="card"><small>Orders lines filled in full</small><b>${rpct(F.lineRate)}</b></div><div class="card"><small>Stockout rate</small><b>${rpct(O.rate)}</b></div><div class="card"><small>Selling products out now</small><b>${O.nowOut}</b></div></div>
+  ${F.short.length?`<h3>Short deliveries</h3><div class="tw pn"><table><tr><th>Order</th><th>Product</th><th class="ra">Ordered</th><th class="ra">Delivered</th></tr>${F.short.slice(0,100).map(s=>`<tr><td>${esc(s.d.no)}</td><td>${esc(prod(s.p).name)}</td><td class="ra">${s.o}</td><td class="ra">${s.f}</td></tr>`).join('')}</table></div>`:''}
+  <h3>Products that ran out</h3><div class="tb"><button class="b2" onclick="repCsv(_repLast.n,_repLast.h,_repLast.r)">Download CSV</button></div><div class="tw pn"><table><tr>${H.map((h,i)=>`<th class="${i?'ra':''}">${h}</th>`).join('')}</tr>${O.rows.slice(0,200).map(r=>`<tr><td>${esc(r.p.name)}</td><td class="ra">${r.oos}</td><td class="ra">${rpct(r.rate)}</td><td class="ra">${r.now<=0?'yes':''}</td></tr>`).join('')||'<tr><td colspan="4" class="mu">No selling product ran out.</td></tr>'}</table></div>`}
+ else body=minePanel();
+ return `<h2>Inventory reports</h2>${ro()}${bar}${body}`}
+/* ---- custom saved reports ---- */
+const RCOLS={sku:['SKU',(p,c)=>p.sku||''],name:['Product',(p)=>p.name],cat:['Category',(p)=>p.category||''],brand:['Brand',(p)=>p.brand||''],onhand:['On hand',(p,c)=>c.own[p.id]||0],value:['Stock value',(p,c)=>r2((c.own[p.id]||0)*(p.cost||0))],cost:['Cost',(p)=>p.cost||0],price:['Price',(p)=>p.price||0],sold:['Sold (90 days)',(p,c)=>c.A.sold[p.id]||0],cover:['Days of cover',(p,c)=>{const s=c.A.sold[p.id]||0;return s>0?Math.round((c.own[p.id]||0)/(s/90)):''}],reorder:['Reorder point',(p)=>p.reorder||0],lastsale:['Last sale',(p,c)=>c.A.lastSale[p.id]||''],lastrec:['Last receipt',(p,c)=>c.A.lastRec[p.id]||'']};
+function runRep(r){const c={own:repOwn(),A:repAgg(90)},cv=can('v:cost');const cols=r.cols.filter(k=>RCOLS[k]&&(cv||!['value','cost'].includes(k)));
+ let L=S.products.filter(p=>!pHidden(p)&&(!r.cat||p.category===r.cat));
+ if(r.minQ!==''&&r.minQ!==null&&r.minQ!==undefined)L=L.filter(p=>(c.own[p.id]||0)>=+r.minQ);if(r.maxQ!==''&&r.maxQ!==null&&r.maxQ!==undefined)L=L.filter(p=>(c.own[p.id]||0)<=+r.maxQ);
+ const rows=L.map(p=>cols.map(k=>RCOLS[k][1](p,c)));const si=Math.max(0,cols.indexOf(r.sort||''));rows.sort((a,b)=>typeof a[si]==='number'&&typeof b[si]==='number'?(r.desc?b[si]-a[si]:a[si]-b[si]):(r.desc?-1:1)*String(a[si]).localeCompare(String(b[si]),undefined,{numeric:true}));
+ return{head:cols.map(k=>RCOLS[k][0]),rows}}
+const EV={'':'Not scheduled',daily:'Every day',weekly:'Every week',monthly:'Every month'};
+function repDue(){const t=today();return(S.sreps||[]).filter(r=>!r.del&&r.every&&(!r.last||(r.every==='daily'?r.last<t:r.every==='weekly'?r.last<=addDays(t,-7):r.last<=addDays(t,-30))))}
+function minePanel(){const L=S.sreps.filter(r=>!r.del).sort((a,b)=>a.name.localeCompare(b.name)),due=repDue();
+ return `<p class="mu">Build a stock list with the columns and filters you want, save it, and download it as a CSV any time. A report with a schedule shows as <b>due</b> when its time comes and you open the app; it is not emailed (that needs the Render server).</p>${due.length?`<p><b>Due now:</b> ${due.map(r=>`<button class="sm" onclick="repRun('${r.id}')">${esc(r.name)}</button>`).join(' ')}</p>`:''}<div class="tb">${B('v:stock','<button onclick="repEdit()">+ New report</button>')}</div>
+ <div class="tw pn"><table><tr><th>Name</th><th>Columns</th><th>Schedule</th><th>Last run</th><th></th></tr>${L.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.cols.map(k=>RCOLS[k]?RCOLS[k][0]:k).join(', ')}</td><td>${EV[r.every||'']}</td><td>${r.last||''}</td><td class="ra"><button class="sm" onclick="repRun('${r.id}')">Download</button> <button class="b2 sm" onclick="repShow('${r.id}')">View</button> <button class="b2 sm" onclick="repEdit('${r.id}')">Edit</button> <button class="b2 sm" onclick="repDel('${r.id}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">No saved reports.</td></tr>'}</table></div>`}
+window.repEdit=id=>{const r=id?getById('sreps',id):null;
+ modal(`<h3>${r?'Edit':'New'} report</h3><label>Name<input id="re_n" value="${esc(r?r.name:'')}"></label><label>Columns</label><div id="re_c" style="display:grid;grid-template-columns:1fr 1fr;gap:4px">${Object.keys(RCOLS).map(k=>`<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" value="${k}" ${(r?r.cols:['sku','name','onhand','value']).includes(k)?'checked':''}> ${RCOLS[k][0]}</label>`).join('')}</div>
+ <div class="fg"><label>Category<select id="re_cat"><option value="">All</option>${catNames().map(c=>`<option ${r&&r.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label>On hand at least<input id="re_min" type="number" value="${r&&r.minQ!==''&&r.minQ!=null?r.minQ:''}"></label><label>On hand at most<input id="re_max" type="number" value="${r&&r.maxQ!==''&&r.maxQ!=null?r.maxQ:''}"></label></div>
+ <div class="fg"><label>Sort by<select id="re_s">${Object.keys(RCOLS).map(k=>`<option value="${k}" ${r&&r.sort===k?'selected':''}>${RCOLS[k][0]}</option>`).join('')}</select></label><label>Order<select id="re_d"><option value="0">Smallest first</option><option value="1" ${r&&r.desc?'selected':''}>Largest first</option></select></label><label>Schedule<select id="re_e">${Object.keys(EV).map(k=>`<option value="${k}" ${r&&(r.every||'')===k?'selected':''}>${EV[k]}</option>`).join('')}</select></label></div>
+ <div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="repSave('${id||''}')">Save</button></div>`,true)};
+window.repSave=id=>{const name=$('#re_n').value.trim(),cols=[...document.querySelectorAll('#re_c input:checked')].map(x=>x.value);if(!name)return alert('Give the report a name.');if(!cols.length)return alert('Choose at least one column.');
+ if(S.sreps.some(x=>!x.del&&x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))return alert('A report with this name exists.');
+ const o={name,cols,cat:$('#re_cat').value,minQ:$('#re_min').value,maxQ:$('#re_max').value,sort:$('#re_s').value,desc:$('#re_d').value==='1',every:$('#re_e').value};
+ if(id){Object.assign(getById('sreps',id),o);touch(getById('sreps',id))}else S.sreps.push({id:nid('SR'),...o,last:'',by:U.id,u:now()});log('report saved',name);closeM();save();if(CLOUD)pushNow();render()};
+window.repRun=id=>{const r=getById('sreps',id);if(!r)return;const x=runRep(r);repCsv(r.name.replace(/[^\w -]/g,'').replace(/ +/g,'-'),x.head,x.rows);r.last=today();touch(r);save();render()};
+window.repShow=id=>{const r=getById('sreps',id);if(!r)return;const x=runRep(r);modal(`<h3>${esc(r.name)}</h3><div class="tw"><table><tr>${x.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${x.rows.slice(0,200).map(row=>`<tr>${row.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')||'<tr><td class="mu">No rows.</td></tr>'}</table></div><p class="mu">${x.rows.length} row(s)${x.rows.length>200?', first 200 shown. The CSV has all.':''}</p><div class="ac"><button onclick="closeM()">Close</button></div>`,true)};
+window.repDel=id=>{const r=getById('sreps',id);if(!r||!confirm('Delete the report "'+r.name+'"?'))return;r.del=true;touch(r);save();if(CLOUD)pushNow();render()};
+
+/* ============ phase 11: adjustment approval limits, reasons, approvals queue, rule builder ============ */
+['adjreqs','irules'].forEach(c=>{if(!COLL.includes(c))COLL.push(c)});
+const ADJ_WHY=['Count correction','Damaged','Expired','Theft or loss','Found stock','Data entry error','Other'];
+const adjValue=(p,loc,lot,cnt)=>{const c0=r3(lotStock(cur())[loc+'|'+p+'|'+cleanLot(lot||'')]||0);const d=r3(cnt-c0);return{d,val:r2(Math.abs(d)*(prod(p).cost||0))}};
+const adjLimit=()=>+S.settings.adjLimit>0?+S.settings.adjLimit:0;
+/* the manual adjustment form: reason is required; a large one by someone who cannot approve becomes a request */
+window.adjForm=function(){if(!need('stock.adjust')||!S.products.length)return;
+ openForm('Stock count / adjustment',[{k:'p',label:'Product',type:'select',opts:prodOpts()},{k:'loc',label:'Location',type:'select',opts:locOpts()},{k:'lot',label:'Lot / serial (required for tracked items)'},{k:'exp',label:'Expiry (only for a new lot)',type:'date'},{k:'cnt',label:'Counted quantity',type:'number',val:0},{k:'why',label:'Reason',type:'select',opts:ADJ_WHY.map(x=>[x,x])},{k:'note',label:'Note (optional)'}],adjSubmit,'Apply')};
+window.adjSubmit=o=>{
+  const v=adjValue(o.p,o.loc,o.lot,+o.cnt);if(!v.d)throw new Error('Counted quantity equals system quantity');
+  if(adjLimit()&&v.val>adjLimit()&&!can('stock.approve')){
+   const lot=cleanLot(o.lot||''),pr=prod(o.p);if(pr.track==='serial'&&+o.cnt>1)throw new Error('A serial number can only hold 0 or 1');
+   if(tracked(o.p)&&!lot)throw new Error('Enter the lot / serial number for '+pr.name);
+   S.adjreqs.push({id:nid('AQ'),no:nextNo('ADQ'),branchId:cur(),p:o.p,loc:o.loc,lot,cnt:+o.cnt,exp:o.exp||'',sys:r3((lotStock(cur())[o.loc+'|'+o.p+'|'+lot])||0),d:v.d,val:v.val,why:o.why,note:o.note||'',status:'pending',date:today(),by:U.id,byName:U.name,t:now(),u:now()});
+   log('adjustment requested',pr.name+' '+(v.d>0?'+':'')+v.d+' ('+o.why+')');save();if(CLOUD)pushNow();alert('This adjustment is worth '+money(v.val)+', above your limit of '+money(adjLimit())+'. It was sent for approval and no stock has changed yet.');render();return}
+  const d=postAdjust(o.p,o.loc,o.lot,+o.cnt,o.exp);log('adjustment reason',prod(o.p).name+': '+o.why+(o.note?' · '+o.note:''))};
+window.adjDecide=(id,ok)=>{if(!need('stock.approve'))return;const a=getById('adjreqs',id);if(!a||a.status!=='pending')return alert('This request was already handled.');if(a.by===U.id)return alert('You cannot approve your own request.');
+ if(!ok)return openForm('Reject '+a.no,[{k:'why',label:'Reason'}],o=>{if(!o.why.trim())throw new Error('Give a reason.');a.status='rejected';a.decWhy=o.why.trim();a.decBy=U.name;a.decDate=today();touch(a);log('adjustment rejected',a.no);save();if(CLOUD)pushNow();render()},'Reject');
+ if(a.branchId!==cur())return alert('Approve it at the branch that asked: '+brName(a.branchId));
+ const now_=r3(lotStock(cur())[a.loc+'|'+a.p+'|'+a.lot]||0);
+ if(now_!==a.sys&&!confirm('Stock at that place changed since the request: it was '+a.sys+', it is now '+now_+'. Posting will set it to the counted '+a.cnt+' (a change of '+r3(a.cnt-now_)+'). Continue?'))return;
+ try{const d=postAdjust(a.p,a.loc,a.lot,a.cnt,a.exp);a.status='approved';a.posted=d;a.decBy=U.name;a.decDate=today();touch(a);log('adjustment approved',a.no+' '+prod(a.p).name+' '+(d>0?'+':'')+d+' ('+a.why+')');save();if(CLOUD)pushNow();render()}catch(e){alert(e.message)}};
+window.adjCancel=id=>{const a=getById('adjreqs',id);if(!a||a.status!=='pending'||a.by!==U.id)return;a.status='withdrawn';touch(a);save();if(CLOUD)pushNow();render()};
+window.adjLimitSet=()=>{if(!need('settings'))return;openForm('Adjustment approval limit',[{k:'v',label:'Adjustments worth more than this need approval (0 = no limit)',val:String(adjLimit())}],o=>{const v=+o.v;if(!(v>=0))throw new Error('Enter 0 or more.');S.settings.adjLimit=v;save();if(CLOUD)pushNow();render()},'Save')};
+const adjPending=()=>S.adjreqs.filter(a=>a.status==='pending'&&a.branchId===cur()).length;
+/* ---- rule builder ---- */
+const RT={low:'Stock is low',exp:'Stock expires soon',neg:'Stock is below zero',slow:'Stock is not selling',big:'Large adjustment posted'};
+const RA={alert:'Show an alert',po:'Create draft purchase orders'};
+function ruleHits(r){const own=repOwn(),out=[];const inCat=p=>!r.cat||p.category===r.cat;
+ if(r.type==='low'){const lim=+r.n||0;for(const p of S.products){if(pHidden(p)||!inCat(p))continue;const q=own[p.id]||0;const t=r.by==='reorder'?(p.reorder||0):lim;if(t>0&&q<=t&&(r.by==='reorder'?p.reorder>0:true))out.push({p,text:p.name+': '+q+' on hand (limit '+t+')',q:Math.max(1,Math.ceil((p.max>0?p.max:t*2)-q))})}}
+ else if(r.type==='exp'){const n=+r.n||30;for(const x of expRows())if(!x.quar&&x.d>=0&&x.d<=n&&inCat(prod(x.p)))out.push({p:prod(x.p),text:prod(x.p).name+' lot '+x.lot+': '+x.q+' expire in '+x.d+' day(s)'})}
+ else if(r.type==='neg'){for(const p of S.products)if(!pHidden(p)&&inCat(p)&&(own[p.id]||0)<0)out.push({p,text:p.name+': '+own[p.id]+' on hand'})}
+ else if(r.type==='slow'){const A=repAgg(+r.n||90),min=+r.v||0;for(const p of S.products){if(pHidden(p)||!inCat(p))continue;const q=own[p.id]||0,val=q*(p.cost||0);if(q>0&&val>=min&&!(A.sold[p.id]>0))out.push({p,text:p.name+': '+q+' on hand, no sales in '+(+r.n||90)+' days (value '+money(r2(val))+')'})}}
+ else if(r.type==='big'){const from=addDays(today(),-7),v=+r.v||0;for(const m of S.moves)if(m.type==='adjust'&&(m.date||'')>=from&&inSc(m.branchId,scope())&&Math.abs(m.q)*(m.cost||0)>=v)out.push({p:prod(m.p),text:prod(m.p).name+': '+(m.q>0?'+':'')+m.q+' on '+m.date+' (value '+money(r2(Math.abs(m.q)*(m.cost||0)))+')'})}
+ return out}
+function rulesRun(){const res=[];for(const r of S.irules.filter(x=>!x.del&&x.on)){const h=ruleHits(r);res.push({r,h});
+  if(r.act==='po'&&r.type==='low'&&h.length&&r.last!==today()&&can('po.create')){const items=h.map(x=>({p:x.p.id,q:x.q}));const o=postReorder(items);r.last=today();r.made=o.made;touch(r);if(o.made.length)log('rule created POs',r.name+': '+o.made.join(', '))}}
+ return res}
+function rulesPage(){const L=S.irules.filter(r=>!r.del).sort((a,b)=>a.name.localeCompare(b.name));const res=rulesRun(),hits=res.reduce((a,x)=>a+x.h.length,0);
+ if(L.some(r=>r.last===today()))save();
+ return `<p class="mu">A rule watches your stock and reacts when its condition is true. Rules are checked when you open this page or press Check now (the app has no background server, so nothing runs while it is closed). "Create draft purchase orders" only creates drafts, once a day per rule, for products that have a vendor.</p><div class="tb">${B('settings','<button onclick="ruleEdit()">+ New rule</button>')}<button class="b2" onclick="render()">Check now</button></div>
+ ${hits?`<div class="pn"><h3>${hits} thing(s) need attention</h3>${res.filter(x=>x.h.length).map(x=>`<p><b>${esc(x.r.name)}</b> (${RT[x.r.type]})${x.r.made&&x.r.made.length&&x.r.last===today()?' · drafts created: '+x.r.made.join(', '):''}</p><ul>${x.h.slice(0,10).map(h=>`<li>${esc(h.text)}</li>`).join('')}${x.h.length>10?`<li class="mu">…and ${x.h.length-10} more</li>`:''}</ul>`).join('')}</div>`:'<p class="mu">Nothing needs attention.</p>'}
+ <div class="tw pn"><table><tr><th>Rule</th><th>When</th><th>Then</th><th>On</th><th></th></tr>${L.map(r=>`<tr><td>${esc(r.name)}</td><td>${RT[r.type]}${r.type==='low'?(r.by==='reorder'?' (at or under the reorder point)':' (at or under '+r.n+')'):r.type==='exp'?' (within '+r.n+' days)':r.type==='slow'?' (no sales in '+r.n+' days'+(+r.v?', worth '+money(+r.v)+' or more':'')+')':r.type==='big'?' (worth '+money(+r.v||0)+' or more, last 7 days)':''}${r.cat?' · '+esc(r.cat):''}</td><td>${RA[r.act]}</td><td>${r.on?'yes':'no'}</td><td class="ra"><button class="b2 sm" onclick="ruleEdit('${r.id}')">Edit</button> <button class="b2 sm" onclick="ruleDel('${r.id}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">No rules yet.</td></tr>'}</table></div>`}
+window.ruleEdit=id=>{if(!need('settings'))return;const r=id?getById('irules',id):{type:'low',act:'alert',on:true,by:'reorder',n:'',v:'',cat:''};
+ modal(`<h3>${id?'Edit':'New'} rule</h3><label>Name<input id="ru_n" value="${esc(r.name||'')}"></label><div class="fg"><label>When<select id="ru_t">${Object.keys(RT).map(k=>`<option value="${k}" ${r.type===k?'selected':''}>${RT[k]}</option>`).join('')}</select></label><label>Category (optional)<select id="ru_c"><option value="">All</option>${catNames().map(c=>`<option ${r.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></label></div>
+ <div class="fg"><label>Low stock: compare with<select id="ru_b"><option value="reorder" ${r.by==='reorder'?'selected':''}>Each product's reorder point</option><option value="n" ${r.by==='n'?'selected':''}>The number below</option></select></label><label>Number (limit, or days)<input id="ru_x" type="number" value="${esc(r.n)}"></label><label>Value at least (slow stock, large adjustment)<input id="ru_v" type="number" value="${esc(r.v)}"></label></div>
+ <div class="fg"><label>Then<select id="ru_a">${Object.keys(RA).map(k=>`<option value="${k}" ${r.act===k?'selected':''}>${RA[k]}</option>`).join('')}</select></label><label>Switched on<select id="ru_o"><option value="1" ${r.on?'selected':''}>Yes</option><option value="0" ${!r.on?'selected':''}>No</option></select></label></div><p class="mu">"Create draft purchase orders" works only with "Stock is low".</p>
+ <div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="ruleSave('${id||''}')">Save</button></div>`,true)};
+window.ruleSave=id=>{const name=$('#ru_n').value.trim(),type=$('#ru_t').value,act=$('#ru_a').value,by=$('#ru_b').value,n=$('#ru_x').value,v=$('#ru_v').value;
+ if(!name)return alert('Give the rule a name.');if(act==='po'&&type!=='low')return alert('Draft purchase orders can only follow "Stock is low".');
+ if(type==='low'&&by==='n'&&!(+n>0))return alert('Enter the stock limit.');if(type==='exp'&&!(+n>0))return alert('Enter the number of days.');if(type==='slow'&&!(+n>0))return alert('Enter the number of days without sales.');if(type==='big'&&!(+v>0))return alert('Enter the minimum value.');
+ if(S.irules.some(x=>!x.del&&x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))return alert('A rule with this name exists.');
+ const o={name,type,act,by,n,v,cat:$('#ru_c').value,on:$('#ru_o').value==='1'};if(id){const r=getById('irules',id);Object.assign(r,o);touch(r)}else S.irules.push({id:nid('IR'),...o,last:'',u:now()});log('rule saved',name);closeM();save();if(CLOUD)pushNow();render()};
+window.ruleDel=id=>{if(!need('settings'))return;const r=getById('irules',id);if(!r||!confirm('Delete the rule "'+r.name+'"?'))return;r.del=true;touch(r);save();if(CLOUD)pushNow();render()};
+/* ---- approvals page ---- */
+function appPage(){const L=S.adjreqs.filter(a=>a.branchId===cur()).sort((a,b)=>b.t-a.t).slice(0,60),cv=can('v:cost');
+ return `<h2>Stock approvals</h2>${ro()}<p class="mu">Stock adjustments worth more than <b>${adjLimit()?money(adjLimit()):'(no limit set)'}</b> wait here until someone with approval rights confirms them. Nothing changes in stock until then. Every adjustment needs a reason.</p><div class="tb">${B('settings','<button class="b2" onclick="adjLimitSet()">Set approval limit</button>')}</div>
+ <div class="tw pn"><table><tr><th>No.</th><th>Date</th><th>Product</th><th>Where</th><th class="ra">System</th><th class="ra">Counted</th><th class="ra">Change</th>${cv?'<th class="ra">Value</th>':''}<th>Reason</th><th>By</th><th>Status</th><th></th></tr>${L.map(a=>`<tr><td>${a.no}</td><td>${a.date}</td><td>${esc(prod(a.p).name)}${a.lot?' · '+esc(a.lot):''}</td><td>${esc(locName(a.loc))}</td><td class="ra">${a.sys}</td><td class="ra">${a.cnt}</td><td class="ra">${a.d>0?'+':''}${a.d}</td>${cv?`<td class="ra">${money(a.val)}</td>`:''}<td>${esc(a.why)}${a.note?' · '+esc(a.note):''}${a.decWhy?'<br><small class="mu">'+esc(a.decWhy)+'</small>':''}</td><td>${esc(a.byName)}</td><td><span class="tag">${a.status}</span>${a.decBy?' '+esc(a.decBy):''}</td><td class="ra">${a.status==='pending'?(can('stock.approve')?`<button class="sm" onclick="adjDecide('${a.id}',true)">Approve</button> <button class="b2 sm" onclick="adjDecide('${a.id}',false)">Reject</button>`:a.by===U.id?`<button class="b2 sm" onclick="adjCancel('${a.id}')">Withdraw</button>`:''):''}</td></tr>`).join('')||'<tr><td colspan="12" class="mu">No requests.</td></tr>'}</table></div>`}
+
+/* ============ phase 12: worker mode (phone) and stock questions ============ */
+Object.keys(ROLES).forEach(k=>{if(ROLES[k].p.includes('v:stock')&&!ROLES[k].p.includes('v:work'))ROLES[k].p.push('v:work')});
+let wkQ='',wkP=null,wkMsg='',askQ='',askA=null;
+const wkFind=t=>{t=String(t||'').trim();if(!t)return[];const h=bcFind(t.toLowerCase());if(h&&h.p&&!pHidden(h.p))return[h.p];const k=t.toLowerCase();
+ const sk=S.products.filter(p=>!pHidden(p)&&String(p.sku||'').toLowerCase()===k);if(sk.length)return sk;
+ const w=k.split(/\s+/).filter(Boolean);return S.products.filter(p=>!pHidden(p)&&w.every(x=>(p.name+' '+(p.sku||'')+' '+(p.brand||'')).toLowerCase().includes(x))).slice(0,12)};
+function wkStock(p){const m=lotStock(),out=[];for(const k in m){const q=r3(m[k]);if(!q)continue;const [l,pp,lot]=k.split('|');if(pp!==p)continue;const L=getById('locations',l);if(!L||L.del)continue;out.push({loc:l,name:L.name,lot,q,quar:L.type==='quarantine'})}return out.sort((a,b)=>a.name.localeCompare(b.name))}
+function workPage(){if(!can('v:stock'))return '<p class="mu">No permission.</p>';
+ const res=wkQ?wkFind(wkQ):[];const p=wkP&&getById('products',wkP)?getById('products',wkP):null;
+ const big='style="padding:16px;font-size:18px;width:100%;margin-top:8px"';
+ return `<div style="max-width:520px;margin:0 auto"><h2>Worker mode</h2>${ro()}<div class="tb"><input id="wk_q" style="flex:1;font-size:18px;padding:14px" placeholder="Scan or type a barcode, SKU or name" value="${esc(wkQ)}" onkeydown="if(event.key==='Enter')wkSearch(this.value)" autofocus><button onclick="wkSearch($('#wk_q').value)">Find</button></div>
+ <div class="tb"><button class="b2" onclick="wkCamera()">Use camera to scan</button>${can('v:wms')?'<button class="b2" onclick="go(\'wms\')">My tasks</button>':''}</div>${wkMsg?`<p class="ok"><b>${esc(wkMsg)}</b></p>`:''}
+ ${!p&&res.length>1?`<div class="pn">${res.map(x=>`<button class="b2" ${big} onclick="wkPick('${x.id}')">${esc(x.name)}</button>`).join('')}</div>`:''}${!p&&wkQ&&!res.length?'<p class="mu">Nothing found.</p>':''}
+ ${p?`<div class="pn"><h3 style="margin:0">${esc(p.name)}</h3><p class="mu">${esc(p.sku||'')}${p.brand?' · '+esc(p.brand):''} · ${money(p.price)}</p>${(()=>{const L=wkStock(p.id),t=r3(L.reduce((a,x)=>a+(x.quar?0:x.q),0));return `<p style="font-size:28px;margin:6px 0"><b>${t}</b> <span class="mu" style="font-size:14px">on hand</span></p><table>${L.map(x=>`<tr><td>${esc(x.name)}${x.quar?' <span class="tag">quarantine</span>':''}</td><td>${esc(x.lot||'')}</td><td class="ra">${x.q}</td></tr>`).join('')||'<tr><td class="mu">No stock anywhere.</td></tr>'}</table>`})()}
+ ${B('stock.adjust',`<button ${big} onclick="wkCount()">Count / correct</button>`)}${B('stock.move',`<button class="b2" ${big} onclick="wkMove()">Move to another place</button><button class="b2" ${big} onclick="wkDamage()">Report damaged</button>`)}</div>`:''}
+ <div class="pn"><h3 style="margin-top:0">Ask about stock</h3>${askPanel()}</div></div>`}
+window.wkSearch=v=>{wkQ=String(v||'').trim();wkMsg='';wkP=null;const r=wkFind(wkQ);if(r.length===1)wkP=r[0].id;render();setTimeout(()=>{const e=$('#wk_q');if(e&&!wkP){e.focus();e.select()}},50)};
+window.wkPick=id=>{wkP=id;render()};
+const wkDone=m=>{wkMsg=m;render()};
+window.wkCount=()=>{const p=wkP;openForm('Count '+prod(p).name,[{k:'loc',label:'Where',type:'select',opts:locOpts()},{k:'lot',label:'Lot / serial (if tracked)'},{k:'cnt',label:'Counted quantity',type:'number',val:0},{k:'why',label:'Reason',type:'select',opts:ADJ_WHY.map(x=>[x,x])}],o=>{adjSubmit({p,loc:o.loc,lot:o.lot||'',exp:'',cnt:+o.cnt,why:o.why,note:'worker mode'});wkDone('Count saved.')},'Save')};
+window.wkMove=()=>{const p=wkP,from=wkStock(p).filter(x=>!x.quar);if(!from.length)return alert('There is no stock to move.');
+ openForm('Move '+prod(p).name,[{k:'from',label:'From',type:'select',opts:from.map(x=>[x.loc+'|'+x.lot,x.name+(x.lot?' · '+x.lot:'')+' ('+x.q+')'])},{k:'to',label:'To',type:'select',opts:locOpts()},{k:'q',label:'Quantity',type:'number',val:1}],o=>{const [l,lot]=o.from.split('|');postTransfer(p,l,o.to,+o.q,lot);wkDone('Moved.')},'Move')};
+window.wkDamage=()=>{const p=wkP;openForm('Report damaged: '+prod(p).name,[{k:'loc',label:'Where it is',type:'select',opts:locOpts()},{k:'lot',label:'Lot (blank = earliest expiry first)'},{k:'q',label:'Quantity',type:'number',val:1},{k:'why',label:'What happened',type:'select',opts:['Dropped / handling','Water or pest damage','Packaging broken','Expired','Other'].map(x=>[x,x])}],o=>{dmgPost({p,loc:o.loc,lot:o.lot||'',q:o.q,why:o.why,note:'worker mode'});wkDone('Damage reported for approval.')},'Report')};
+/* camera scanning only where the browser supports BarcodeDetector (Chrome on Android, recent desktop Chrome). Hardware and Bluetooth scanners type into the box and need nothing. */
+window.wkCamera=async()=>{if(!('BarcodeDetector' in window)||!navigator.mediaDevices)return alert('This browser cannot scan with the camera. Use a barcode scanner, or type the code. Chrome on Android works.');
+ let stream;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){return alert('Camera permission was refused.')}
+ modal('<h3>Point at a barcode</h3><video id="wk_v" playsinline muted style="width:100%;border-radius:10px"></video><div class="ac"><button class="b2" onclick="wkStop()">Cancel</button></div>');const v=$('#wk_v');v.srcObject=stream;await v.play();window._wkS=stream;
+ const det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code']});let on=true;window._wkOn=()=>{on=false};
+ (async function loop(){while(on){try{const c=await det.detect(v);if(c.length){const code=c[0].rawValue;wkStop();wkSearch(code);return}}catch(e){}await new Promise(r=>setTimeout(r,250))}})()};
+window.wkStop=()=>{try{window._wkOn&&window._wkOn()}catch(e){}try{window._wkS&&window._wkS.getTracks().forEach(t=>t.stop())}catch(e){}window._wkS=null;closeM()};
+/* ---- stock questions: fixed question types answered from your own data, not an AI model ---- */
+const STOP=new Set('how many much do we have is are the a an of in on at for to what which where when who stock on hand of price cost last us our my me show list tell give any there it its does did was were and or with'.split(' '));
+function askFind(t){const w=t.toLowerCase().replace(/[^a-z0-9 ._-]/g,' ').split(/\s+/).filter(x=>x&&!STOP.has(x)&&!/^\d+$/.test(x)&&!['day','days','week','weeks','month','months','expire','expiry','expires','expiring','soon','received','receive','sold','sell','bought','purchased','value','total','worth','low','slow','best','top','selling','sellers','moving','out','running','reorder'].includes(x));if(!w.length)return[];
+ return S.products.filter(p=>!pHidden(p)&&w.every(x=>(p.name+' '+(p.sku||'')+' '+(p.brand||'')+' '+(p.category||'')).toLowerCase().includes(x))).sort((a,b)=>a.name.length-b.name.length).slice(0,8)}
+function askStock(text){const t=String(text||'').trim(),l=t.toLowerCase();if(!t)return null;const own=repOwn(),cv=can('v:cost');
+ const num=(re,d)=>{const m=l.match(re);if(!m)return d;const n=+m[1],u=m[2]||'';return u.startsWith('week')?n*7:u.startsWith('month')?n*30:n};
+ const days=num(/(\d+)\s*(day|week|month)/,null);
+ const tbl=(title,head,rows,note)=>({title,head,rows,note:note||''});
+ if(/\b(low|running out|reorder|restock|need to order|should (i|we) order)\b/.test(l)){const R=reorderRows();return tbl(R.length+' product(s) at or under their reorder point',['Product','On hand','On order','Suggested order'],R.map(r=>[r.p.name,r.on,r.inc,r.need]))}
+ if(/out of stock|zero stock|no stock|stocked out|finished/.test(l)){const A=repAgg(90),R=S.products.filter(p=>!pHidden(p)&&(own[p.id]||0)<=0&&A.sold[p.id]>0);return tbl(R.length+' product(s) that sold in the last 90 days are out of stock',['Product','Last sold'],R.map(p=>[p.name,A.lastSale[p.id]||'']))}
+ if(/expir/.test(l)){const n=days||30,R=expRows().filter(x=>!x.quar&&x.d<=n);return tbl(R.length+' lot(s) expired or expiring within '+n+' days',['Product','Lot','Expires','Days','Qty'],R.slice(0,50).map(x=>[prod(x.p).name,x.lot,x.exp,x.d,x.q]))}
+ if(/best.?sell|top.?sell|sold (the )?most|fast.?mov|selling (the )?most/.test(l)){const n=days||30,A=repAgg(n),R=Object.keys(A.sold).map(id=>[prod(id),A.sold[id]]).filter(x=>x[0]).sort((a,b)=>b[1]-a[1]).slice(0,10);return tbl('Top sellers, last '+n+' days (units)',['Product','Units sold'],R.map(x=>[x[0].name,x[1]]))}
+ if(/slow|not selling|dead stock|non.?moving|not sold/.test(l)){const n=days||90,R=ruleHits({type:'slow',n,v:0,cat:''});return tbl(R.length+' product(s) with stock and no sales in '+n+' days',['Product'],R.slice(0,50).map(h=>[h.text]))}
+ if(/(stock|inventory) (value|worth)|value of (the |our |my )?(stock|inventory)|how much is (the |our |my )?(stock|inventory)/.test(l)){if(!cv)return{title:'Your role cannot see stock values.',head:[],rows:[]};const D=valData();return{title:'Stock is worth '+money(D.A)+' at weighted average cost',head:[],rows:[],note:'FIFO value '+money(D.F)+' · last cost '+money(D.L)}}
+ const P=askFind(t);
+ if(!P.length)return{title:'I could not tell what you are asking.',head:[],rows:[],note:'Try: "how many rice do we have", "where is milk", "what is low", "what expires in 30 days", "best sellers", "slow stock", "stock value", "price of sugar", "last received rice".'};
+ if(P.length>1&&!/\b(all|every)\b/.test(l))return tbl('Which one? '+P.length+' products match',['Product','On hand'],P.map(p=>[p.name,r3(own[p.id]||0)]),'Add more of the name to narrow it.');
+ const p=P[0],A=repAgg(3650);
+ if(/last (receiv|purchas|bought)|when (did we )?(receive|buy|purchase)/.test(l))return{title:p.name+': last received '+(A.lastRec[p.id]||'never recorded'),head:[],rows:[]};
+ if(/last sold|when (did we )?sell|last sale/.test(l))return{title:p.name+': last sold '+(A.lastSale[p.id]||'never recorded'),head:[],rows:[]};
+ if(/\b(price|cost)\b/.test(l))return{title:p.name+': selling price '+money(p.price)+(cv?', cost '+money(p.cost||0):''),head:[],rows:[]};
+ const L=wkStock(p.id),tot_=r3(L.reduce((a,x)=>a+(x.quar?0:x.q),0));
+ return tbl(p.name+': '+tot_+' on hand'+(/where/.test(l)?'':''),['Place','Lot','Qty'],L.map(x=>[x.name+(x.quar?' (quarantine)':''),x.lot||'',x.q]),L.length?'':'No stock anywhere.')}
+function askPanel(){const ex=['What is low?','What expires in 30 days?','Best sellers','Slow stock','Stock value'];
+ const a=askA;return `<div class="tb"><input id="ask_q" style="flex:1" placeholder="For example: how many rice do we have" value="${esc(askQ)}" onkeydown="if(event.key==='Enter')askGo(this.value)"><button onclick="askGo($('#ask_q').value)">Ask</button></div><div class="tb">${ex.map(x=>`<button class="b2 sm" onclick="askGo('${x}')">${x}</button>`).join('')}</div>
+ ${a?`<p><b>${esc(a.title)}</b></p>${a.head.length?`<div class="tw"><table><tr>${a.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${a.rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`:''}${a.note?`<p class="mu">${esc(a.note)}</p>`:''}`:''}<p class="mu">Answers come from your own records using fixed question types. This is not an AI model, so it will say when it does not understand.</p>`}
+window.askGo=v=>{askQ=String(v||'');askA=askStock(askQ);render()};
+function askPage(){return `<h2>Ask about stock</h2>${ro()}<div class="pn">${askPanel()}</div>`}
+
+/* ============ coupons and gift cards ============ */
+if(!COLL.includes('vouchers'))COLL.push('vouchers');
+Object.keys(ROLES).forEach(k=>{const p=ROLES[k].p;if((p.includes('*')||p.includes('v:prods')||p.includes('pos.disc.high'))&&!p.includes('v:vouch'))p.push('v:vouch')});
+const vList=()=>(S.vouchers||[]).filter(v=>!v.del);
+const vFind=(code,kind)=>{code=String(code||'').trim().toUpperCase();return code?vList().find(v=>v.code===code&&(!kind||v.kind===kind)):null};
+const vUses=code=>S.sales.filter(s=>!s.del&&s.coupon===code).length;
+const gGiftUsed=code=>r2(S.sales.filter(s=>!s.del).reduce((a,s)=>a+(s.gifts||[]).filter(g=>g.code===code).reduce((b,g)=>b+g.amt,0),0));
+const gBal=v=>r2((v.amt||0)-gGiftUsed(v.code));
+const vWhen=(v,d)=>(!v.from||d>=v.from)&&(!v.to||d<=v.to);
+function couponValue(code,base){const v=vFind(code,'coupon');if(!v||!v.on||!vWhen(v,today())||base<=0)return 0;if(v.minSpend>0&&base<v.minSpend)return 0;if(v.max>0&&vUses(v.code)>=v.max)return 0;
+ return v.mode==='pct'?r2(base*Math.min(100,v.val)/100):Math.min(r2(v.val),r2(base))}
+function couponWhy(code,base){const v=vFind(code,'coupon');if(!v)return 'No such coupon.';if(!v.on)return 'This coupon is switched off.';if(!vWhen(v,today()))return 'This coupon is not valid today.';
+ if(v.minSpend>0&&base<v.minSpend)return 'Spend at least '+money(v.minSpend)+' to use this coupon.';if(v.max>0&&vUses(v.code)>=v.max)return 'This coupon has been used up.';return ''}
+function giftWhy(code){const v=vFind(code,'gift');if(!v)return 'No such gift card.';if(!v.on)return 'This gift card is switched off.';if(v.to&&today()>v.to)return 'This gift card expired on '+v.to+'.';if(gBal(v)<=0)return 'This gift card has no balance.';return ''}
+window.couponApply=()=>{if(pays.length)return alert('Apply the coupon before adding payments. Remove the payments first.');const code=String($('#cp_c').value||'').trim().toUpperCase();if(!code)return;
+ const c=calc(),base=r2(c.net+c.cp);const w=couponWhy(code,base);if(w)return alert(w);coupon=code;payModal()};
+window.couponOff=()=>{if(pays.length)return alert('Remove the payments first.');coupon='';payModal()};
+window.vouchNew=()=>{if(!need('prod.edit'))return;openForm('New coupon',[{k:'code',label:'Code (customers type or scan this)'},{k:'mode',label:'Type',type:'select',opts:[['pct','Percent off the sale'],['amt','Fixed amount off']]},{k:'val',label:'Value (percent or amount)',type:'number',val:10},{k:'minSpend',label:'Minimum spend (0 = none)',type:'number',val:0},{k:'max',label:'Total uses allowed (0 = unlimited)',type:'number',val:0},{k:'from',label:'Valid from',type:'date'},{k:'to',label:'Valid until',type:'date'},{k:'note',label:'Note'}],o=>{
+  const code=String(o.code||'').trim().toUpperCase();if(!/^[A-Z0-9_-]{3,20}$/.test(code))throw new Error('Code: 3 to 20 letters, digits, - or _.');if(vFind(code))throw new Error('That code already exists.');
+  if(!(o.val>0)||(o.mode==='pct'&&o.val>100))throw new Error('Enter a value above 0 (percent up to 100).');if(o.from&&o.to&&o.to<o.from)throw new Error('The end date is before the start date.');
+  S.vouchers.push({id:nid('VC'),kind:'coupon',code,mode:o.mode,val:+o.val,minSpend:+o.minSpend||0,max:Math.max(0,Math.round(o.max||0)),from:o.from||'',to:o.to||'',note:o.note||'',on:true,branchId:'',by:U.id,t:now(),u:now()});log('coupon created',code);save();render()},'Create')};
+const gCode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c;do{c='GC-';for(let i=0;i<8;i++)c+=A[Math.floor(Math.random()*A.length)]}while(vFind(c));return c};
+window.giftNew=()=>{if(!need('pos.sell'))return;openForm('Sell a gift card',[{k:'amt',label:'Amount',type:'number',val:5000},{k:'pay',label:'Customer pays by',type:'select',opts:[['1000','Cash'],['1010','Card or bank transfer']]},{k:'to',label:'Expires (optional)',type:'date'},{k:'note',label:'For (name, optional)'}],o=>{
+  if(!(o.amt>0))throw new Error('Enter an amount above 0.');const a=r2(o.amt),code=gCode();
+  S.vouchers.push({id:nid('VC'),kind:'gift',code,amt:a,to:o.to||'',note:o.note||'',on:true,branchId:cur(),by:U.id,byName:U.name,date:today(),t:now(),u:now()});
+  je(code,'Gift card sold',[{acc:o.pay,dr:a},{acc:'2300',cr:a}]);log('gift card sold',code+' '+a);save();render();
+  modal(`<h3>Gift card</h3><p style="font-size:26px;text-align:center"><b>${code}</b></p><p style="text-align:center">Value ${money(a)}</p><p class="mu">Give the customer this code. Anyone with the code can spend it.</p><div class="ac"><button onclick="closeM()">Done</button></div>`)},'Sell')};
+window.vouchToggle=id=>{if(!need('prod.edit'))return;const v=getById('vouchers',id);if(!v)return;v.on=!v.on;touch(v);log('voucher '+(v.on?'on':'off'),v.code);save();render()};
+window.vouchView=id=>{const v=getById('vouchers',id);if(!v)return;const L=S.sales.filter(s=>!s.del&&(v.kind==='coupon'?s.coupon===v.code:(s.gifts||[]).some(g=>g.code===v.code))).sort((a,b)=>b.t-a.t);
+ modal(`<h3>${esc(v.code)}</h3><p>${v.kind==='gift'?'Gift card: issued '+money(v.amt)+', balance <b>'+money(gBal(v))+'</b>':'Coupon: used '+vUses(v.code)+(v.max?' of '+v.max:'')+' time(s)'}</p><div class="tw"><table><tr><th>Sale</th><th>Date</th><th class="ra">Amount</th></tr>${L.map(s=>`<tr><td>${esc(s.no)}</td><td>${s.date}</td><td class="ra">${money(v.kind==='gift'?s.gifts.filter(g=>g.code===v.code).reduce((a,g)=>a+g.amt,0):s.couponAmt||0)}</td></tr>`).join('')||'<tr><td colspan="3" class="mu">Not used yet.</td></tr>'}</table></div><div class="ac"><button onclick="closeM()">Close</button></div>`)};
+function vouchPage(){if(!can('v:vouch'))return '<p class="mu">No permission.</p>';
+ const L=vList().sort((a,b)=>b.t-a.t),liab=r2(L.filter(v=>v.kind==='gift').reduce((a,v)=>a+gBal(v),0));
+ return `<h2>Coupons and gift cards</h2>${ro()}<div class="tb">${B('prod.edit','<button onclick="vouchNew()">+ Coupon</button>')}${B('pos.sell','<button class="b2" onclick="giftNew()">Sell gift card</button>')}</div>
+ <p class="mu">Coupons take money off a sale. Gift cards are prepaid: the money is kept as a liability (account 2300) until the card is spent. Enter a coupon code or pay with a gift card on the POS payment screen. Balances are worked out from the sales, so they stay right if several tills use the same card. If two tills spend the same last balance while offline, the card can go below zero: check Gift card liability in the books.</p>
+ <p>Gift card balance outstanding: <b>${money(liab)}</b></p>
+ <div class="tw pn"><table><tr><th>Code</th><th>Type</th><th>Value</th><th>Left / used</th><th>Valid</th><th>Status</th><th></th></tr>${L.map(v=>`<tr><td><b>${esc(v.code)}</b></td><td>${v.kind==='gift'?'Gift card':'Coupon'}</td><td>${v.kind==='gift'?money(v.amt):v.mode==='pct'?v.val+'%':money(v.val)}${v.minSpend>0?'<br><span class="mu">min '+money(v.minSpend)+'</span>':''}</td><td>${v.kind==='gift'?money(gBal(v))+' left':vUses(v.code)+(v.max?' / '+v.max:'')+' used'}</td><td>${esc(v.from||'')}${v.from||v.to?' to ':''}${esc(v.to||'')}</td><td>${v.on?'On':'<span class="low">Off</span>'}</td><td class="ra"><button class="b2 sm" onclick="vouchView('${v.id}')">History</button>${B('prod.edit',`<button class="b2 sm" onclick="vouchToggle('${v.id}')">${v.on?'Switch off':'Switch on'}</button>`)}</td></tr>`).join('')||'<tr><td colspan="7" class="mu">None yet.</td></tr>'}</table></div>`}
+
 /* ============ barcode labels ============ */
 const C128=["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100"];
 function code128(txt){const s=String(txt==null?'':txt).replace(/[^\x20-\x7e]/g,'');if(!s)return '';
@@ -2610,7 +3204,7 @@ function mkBill(id){if(!need('bill.create'))return;const o=getById('po',id),tol=
  modal(`<h3>Bill for ${o.no}</h3><div class="fg"><label>Vendor invoice number<input id="bvr"></label></div><p class="mu">Enter what the vendor invoiced. Quantities are limited to what you received and have not yet billed.</p><div class="tw"><table><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Billed</th><th>Bill qty</th><th>Unit price (order: price)</th></tr>${ls.map(x=>`<tr><td>${esc(prod(x.l.p).name)}</td><td>${x.l.q}</td><td>${x.l.rec}</td><td>${x.l.billed}</td><td><input id="bq${x.i}" type="number" step="any" min="0" max="${x.open}" value="${x.open}"></td><td><input id="bp${x.i}" type="number" step="any" value="${r2(lc(x.l))}"></td></tr>`).join('')}</table></div><p class="mu">Tolerance for price differences: ${tol}%. VAT is added at each product's own tax rate.</p><div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button onclick="_okBill()">Create bill</button></div>`,true)}
 
 /* ============ POS: sessions, cash control, split payments, held orders ============ */
-const MLAB={cash:'Cash',card:'Card',transfer:'Bank transfer',credit:'On account'};
+const MLAB={cash:'Cash',card:'Card',transfer:'Bank transfer',credit:'On account',gift:'Gift card'};
 const curSess=()=>S.sessions.find(s=>s.branchId===cur()&&s.status==='open');
 function sessStats(s){const end=s.closeT||Infinity,sales=S.sales.filter(x=>x.sessId===s.id),by={cash:0,card:0,transfer:0};
  sales.forEach(x=>(x.pays||[{m:x.method,amt:x.total}]).forEach(p=>{by[p.m]=r2((by[p.m]||0)+p.amt)}));
@@ -2689,24 +3283,29 @@ function payPOS(){if(!need('pos.sell')||!cart.length)return;const c=calc();
  apprU=null;if(c.maxD>S.settings.maxDisc&&!can('pos.disc.high'))approve('pos.disc.high',u=>{apprU=u;go()});else go()}
 function payModal(){const c=calc(),paid=r2(pays.reduce((a,x)=>a+x.amt,0)),rem=r2(c.total-paid);
  window._addPay=()=>{const m=$('#pm').value,a=+$('#pt').value;if(!(a>0))return alert('Enter an amount.');if(rem<=0.001)return alert('The sale is already fully paid.');
-  if(m!=='cash'&&a>rem+0.001)return alert('A card or transfer payment cannot be more than the amount due ('+money(rem)+').');pays.push({m,amt:r2(a)});payModal()};
- modal(`<h3>Payment · ${money(c.total)}</h3>${pays.length?`<table>${pays.map((x,i)=>`<tr><td>${MLAB[x.m]}</td><td class="ra">${money(x.amt)}</td><td class="ra"><button class="b2 sm" onclick="pays.splice(${i},1);payModal()">✕</button></td></tr>`).join('')}</table>`:''}
- <div class="fg"><label>Method<select id="pm"><option value="cash">Cash</option><option value="card">Card</option><option value="transfer">Bank transfer</option>${cust&&cust!=='P_walkin'?'<option value="credit">On account (pay later)</option>':''}</select></label><label>Amount<input id="pt" type="number" step="any" value="${rem>0?rem:''}" oninput="$('#chg').textContent=money(Math.max(0,${paid}+(+this.value||0)-${c.total}))"></label></div>
- <p class="mu">Paying with more than one method? Enter the first amount, press Add payment, then the next. For a single payment just press Complete sale.</p>
+  if(m!=='cash'&&a>rem+0.001)return alert('A card, transfer or gift card payment cannot be more than the amount due ('+money(rem)+').');
+  if(m==='gift'){const code=String($('#pg').value||'').trim().toUpperCase(),w=giftWhy(code);if(w)return alert(w);const v=vFind(code,'gift'),used=pays.filter(x=>x.m==='gift'&&x.code===code).reduce((t,x)=>t+x.amt,0);if(r2(a+used)>gBal(v)+0.001)return alert('This card has only '+money(r2(gBal(v)-used))+' left.');pays.push({m,amt:r2(a),code});return payModal()}
+  pays.push({m,amt:r2(a)});payModal()};
+ modal(`<h3>Payment · ${money(c.total)}</h3>${coupon&&c.cp>0?`<p class="ok">Coupon <b>${esc(coupon)}</b>: −${money(c.cp)} <button class="b2 sm" onclick="couponOff()">Remove</button></p>`:`<div class="tb"><input id="cp_c" placeholder="Coupon code" style="max-width:160px"><button class="b2 sm" onclick="couponApply()">Apply coupon</button></div>`}${pays.length?`<table>${pays.map((x,i)=>`<tr><td>${MLAB[x.m]}${x.code?' '+esc(x.code):''}</td><td class="ra">${money(x.amt)}</td><td class="ra"><button class="b2 sm" onclick="pays.splice(${i},1);payModal()">✕</button></td></tr>`).join('')}</table>`:''}
+ <div class="fg"><label>Method<select id="pm" onchange="$('#pgw').style.display=this.value==='gift'?'':'none'"><option value="cash">Cash</option><option value="card">Card</option><option value="transfer">Bank transfer</option><option value="gift">Gift card</option>${cust&&cust!=='P_walkin'?'<option value="credit">On account (pay later)</option>':''}</select></label><label>Amount<input id="pt" type="number" step="any" value="${rem>0?rem:''}" oninput="$('#chg').textContent=money(Math.max(0,${paid}+(+this.value||0)-${c.total}))"></label></div>
+ <div id="pgw" class="tb" style="display:none"><input id="pg" placeholder="Gift card code"></div><p class="mu">Paying with more than one method? Enter the first amount, press Add payment, then the next. For a single payment just press Complete sale.</p>
  <p>${rem>0.001?'Still to pay: <b>'+money(rem)+'</b> · ':''}Change: <b id="chg">${money(Math.max(0,-rem))}</b></p>
  <div class="ac"><button class="b2" onclick="closeM()">Cancel</button><button class="b2" onclick="_addPay()" ${rem>0.001?'':'disabled'}>Add payment</button><button onclick="finishPOS()">Complete sale</button></div>`)}
 function finishPOS(){if(!need('pos.sell'))return;const c=calc(),shop=locOf('shop');
  if(S.settings.posSess&&!curSess())return alert('Open a POS session first.');
  if(!shop)return alert('Add a SHOP FLOOR location in Settings.');
  const sum=()=>r2(pays.reduce((a,x)=>a+x.amt,0)),pm=$('#pm'),pend=pm?+$('#pt').value:0;
- if(r2(c.total-sum())>0.001&&pend>0){if(pm.value!=='cash'&&pend>r2(c.total-sum())+0.001)return alert('A card or transfer payment cannot be more than the amount due.');pays.push({m:pm.value,amt:r2(pend)})}
+ if(r2(c.total-sum())>0.001&&pend>0){if(pm.value==='gift')return alert('Press Add payment to use a gift card.');if(pm.value!=='cash'&&pend>r2(c.total-sum())+0.001)return alert('A card or transfer payment cannot be more than the amount due.');pays.push({m:pm.value,amt:r2(pend)})}
  const rem=r2(c.total-sum());if(rem>0.001)return alert('Still '+money(rem)+' to pay. Add a payment first.');
  const given=sum(),change=r2(Math.max(0,given-c.total)),cashGiven=r2(pays.filter(x=>x.m==='cash').reduce((a,x)=>a+x.amt,0));
  if(change>cashGiven+0.001)return alert('Change can only be given back from cash.');
  let ch=change;const by={};
  for(let i=pays.length-1;i>=0;i--){let a=pays[i].amt;if(pays[i].m==='cash'&&ch>0){const t=Math.min(a,ch);a=r2(a-t);ch=r2(ch-t)}if(a>0)by[pays[i].m]=r2((by[pays[i].m]||0)+a)}
- const pl=Object.keys(by).map(m=>({m,amt:by[m]})),method=pl.length>1?'split':(pl[0]?pl[0].m:'cash'),cashAmt=by.cash||0,bankAmt=r2((by.card||0)+(by.transfer||0)),creditAmt=by.credit||0;
+ const pl=Object.keys(by).map(m=>({m,amt:by[m]})),method=pl.length>1?'split':(pl[0]?pl[0].m:'cash'),cashAmt=by.cash||0,bankAmt=r2((by.card||0)+(by.transfer||0)),creditAmt=by.credit||0,giftAmt=by.gift||0;
  if(creditAmt>0){if(!cust||cust==='P_walkin')return alert('Choose a customer before selling on account.');const cp=getById('partners',cust);if(cp&&cp.limit>0){const owed=S.invoices.filter(i=>i.custId===cust).reduce((a,i)=>a+Math.max(0,invDue(i)),0);if(r2(owed+creditAmt)>cp.limit+0.001)return alert(cp.name+' would owe '+money(owed+creditAmt)+', above the credit limit of '+money(cp.limit)+'.')}}
+ const giftUse=[];for(const x of pays.filter(x=>x.m==='gift')){const e=giftUse.find(g=>g.code===x.code);if(e)e.amt=r2(e.amt+x.amt);else giftUse.push({code:x.code,amt:x.amt})}
+ for(const g of giftUse){const w=giftWhy(g.code);if(w)return alert(g.code+': '+w);const v=vFind(g.code,'gift');if(g.amt>gBal(v)+0.001)return alert(g.code+' has only '+money(gBal(v))+' left.')}
+ if(c.cp>0&&couponWhy(coupon,r2(c.net+c.cp)))return alert(couponWhy(coupon,r2(c.net+c.cp)));
  const idx=stockIdx(cur()),need_={};cart.forEach(l=>need_[l.p]=(need_[l.p]||0)+cartUnits(l));
  const short=Object.keys(need_).filter(id=>(idx[shop.id+'|'+id]||0)<need_[id]).map(p=>({p}));
  if(short.length&&!confirm('Not enough shop-floor stock for: '+short.map(l=>prod(l.p).name).join(', ')+'. Continue anyway?'))return;
@@ -2714,13 +3313,13 @@ function finishPOS(){if(!need('pos.sell'))return;const c=calc(),shop=locOf('shop
  const av=availList(cur(),'shop'),lotsBy=c.lines.map(l=>posAlloc(av,l.p,l.q)),nolot=c.lines.filter((l,i)=>tracked(l.p)&&lotsBy[i].some(x=>!x.lot));
  if(nolot.length&&!confirm('No valid (unexpired) lot on the shop floor for: '+nolot.map(l=>prod(l.p).name).join(', ')+'. Sell anyway?'))return;
  const ss=curSess();
- const s={id:nid('S'),no:nextNo('POS'),branchId:cur(),sessId:ss?ss.id:'',date:today(),t:now(),custId:isC||cust?cust:'',lines:c.lines.map((l,i)=>({p:l.p,q:l.q,pk:l.pk,price:l.price,d:l.d,g:l.g,net:l.net,tax:l.tax,tr:l.tr,rv:l.rv,cost:l.cost,lots:lotsBy[i]})),orderDisc:disc,gross:c.gross,disc:c.disc,net:c.net,tax:c.tax,total:c.total,method,pays:pl,tendered:given,change,redeemPts:c.pts,earned:c.earn,by:U.id,byName:U.name,apprBy:apprU?apprU.name:'',...(ovInfo?{ov:ovInfo}:{})};
+ const s={id:nid('S'),no:nextNo('POS'),branchId:cur(),sessId:ss?ss.id:'',date:today(),t:now(),custId:isC||cust?cust:'',lines:c.lines.map((l,i)=>({p:l.p,q:l.q,pk:l.pk,price:l.price,d:l.d,g:l.g,net:l.net,tax:l.tax,tr:l.tr,rv:l.rv,cp:l.cp||0,cost:l.cost,lots:lotsBy[i]})),orderDisc:disc,gross:c.gross,disc:c.disc,net:c.net,tax:c.tax,total:c.total,method,pays:pl,tendered:given,change,redeemPts:c.pts,earned:c.earn,coupon:c.cp>0?coupon:'',couponAmt:c.cp||0,gifts:giftUse,by:U.id,byName:U.name,apprBy:apprU?apprU.name:'',...(ovInfo?{ov:ovInfo}:{})};
  let cogs=0;c.lines.forEach((l,i)=>{cogs+=l.q*l.cost;lotsBy[i].forEach(x=>mv(l.p,shop.id,-x.q,'sale',s.no,l.cost,x.lot))});S.sales.push(s);
- je(s.no,'POS sale',[{acc:'1000',dr:cashAmt},{acc:'1010',dr:bankAmt},{acc:'1100',dr:creditAmt},{acc:'4010',dr:c.disc},{acc:'4000',cr:c.gross},{acc:'2200',cr:c.tax},{acc:'5000',dr:r2(cogs)},{acc:'1200',cr:r2(cogs)}]);
+ je(s.no,'POS sale',[{acc:'1000',dr:cashAmt},{acc:'1010',dr:bankAmt},{acc:'1100',dr:creditAmt},{acc:'2300',dr:giftAmt},{acc:'4010',dr:c.disc},{acc:'4000',cr:c.gross},{acc:'2200',cr:c.tax},{acc:'5000',dr:r2(cogs)},{acc:'1200',cr:r2(cogs)}]);
  if(creditAmt>0){const iv={id:nid('IN'),no:nextNo('INV'),branchId:cur(),doId:'',custId:cust,date:today(),t:now(),net:creditAmt,tax:0,total:creditAmt,saleId:s.id,saleNo:s.no,pos:true,u:now()};S.invoices.push(iv);s.invId=iv.id}
  if(isC){if(c.pts)S.points.push({id:nid('LP'),t:now(),branchId:cur(),cust:cust,pts:-c.pts,type:'redeem',ref:s.no});if(c.earn)S.points.push({id:nid('LP'),t:now(),branchId:cur(),cust:cust,pts:c.earn,type:'earn',ref:s.no})}
  if(apprU)log('discount approved',s.no+' max '+c.maxD+'% by '+apprU.name);
- fire('sale.completed',s);pays=[];cart=[];disc=0;redeem=0;cust='';apprU=null;ovInfo=null;save();closeM();render();receipt(s.id)}
+ fire('sale.completed',s);pays=[];cart=[];coupon='';disc=0;redeem=0;cust='';apprU=null;ovInfo=null;save();closeM();render();receipt(s.id)}
 
 /* ============ pricing: cost + markup for pieces and any number of pack sizes ============ */
 let invTab='stock',prF='',prT='';
