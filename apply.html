@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Application</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1d2330;--mu:#667085;--card:#fff;--bd:#d5d9e2;--ac:#0b6b5c;--acf:#fff;--red:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e8ebf1;--mu:#98a2b3;--card:#1a1f28;--bd:#2f3646;--ac:#3fb8a2;--acf:#06201b;--red:#f97066}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}h1{font-size:22px;margin:8px 0 4px}.mu{color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-top:12px}
+label{display:block;margin:12px 0 4px;font-weight:600;font-size:14px}
+input,textarea{width:100%;padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+button{margin-top:16px;width:100%;padding:13px;border:0;border-radius:10px;background:var(--ac);color:var(--acf);font:inherit;font-weight:700}
+button:disabled{opacity:.6}.err{color:var(--red);margin-top:12px;font-weight:600}.ok{font-size:18px}
+.hint{font-size:13px;color:var(--mu);margin-top:4px}
+</style></head><body><main id="app"><p class="mu">Loading…</p></main>
+<script src="config.js"></script>
+<script>
+(function(){
+const app=document.getElementById('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tok=(new URLSearchParams(location.search).get('t')||'').toLowerCase();
+const C=window.ASO_CONFIG||{};const base=(C.url||'').replace(/\/$/,'');
+const OKT=['application/pdf','image/jpeg','image/png','image/webp','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],MAX=5*1024*1024;
+function show(h){app.innerHTML=h}
+function fail(m){show('<h1>Application</h1><div class="card">'+esc(m)+'</div>')}
+if(!/^[0-9a-f]{32}$/.test(tok))return fail('This link is not valid. Ask the company for a new one.');
+if(!base||!C.key)return fail('This page is not set up yet.');
+const H={apikey:C.key,Authorization:'Bearer '+C.key};
+const rpc=(fn,body)=>fetch(base+'/rest/v1/rpc/'+fn,{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H),body:JSON.stringify(body)}).then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||'Something went wrong. Please try again.');return j});
+const rnd=()=>{const a=new Uint8Array(6);crypto.getRandomValues(a);return[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const clean=n=>{n=String(n||'file').replace(/[^A-Za-z0-9._ ()-]/g,'_').replace(/^\.+/,'');return n.slice(-100)||'file'};
+function checkFile(f,label){if(!f)return label+': choose a file.';if(OKT.indexOf(f.type)<0)return label+': use a PDF, Word document or picture (JPG, PNG).';if(f.size>MAX)return label+': the file is bigger than 5 MB.';if(f.size===0)return label+': the file is empty.';return''}
+async function upload(f){const path=tok+'/'+rnd()+'/'+clean(f.name);
+ const r=await fetch(base+'/storage/v1/object/recruit/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:Object.assign({'Content-Type':f.type,'x-upsert':'false'},H),body:f});
+ if(!r.ok)throw new Error('Could not upload '+f.name+'. Check your connection and try again.');return path}
+const field=(id,label,type,req,hint)=>'<label for="'+id+'">'+esc(label)+(req?' *':'')+'</label><input id="'+id+'" type="'+(type||'text')+'" autocomplete="off">'+(hint?'<div class="hint">'+esc(hint)+'</div>':'');
+rpc('recruit_info',{tok}).then(info=>{
+ if(!info)return fail('This link is no longer active. It may have been used, switched off, or the job may be closed. Ask the company for help.');
+ const onboard=info.kind==='onboard';let docs=[];
+ let h='<h1>'+(onboard?'Welcome, '+esc(info.name):'Apply: '+esc(info.job))+'</h1><p class="mu">'+(onboard?'Congratulations. Please complete this form and upload the documents below so we can finish your hiring for <b>'+esc(info.job)+'</b>.':esc(info.dept||'')+(info.descr?'<br>'+esc(info.descr):''))+'</p><form class="card" id="f" novalidate>';
+ h+=field('f_name','Full name','text',1)+field('f_phone','Phone number','tel',!onboard)+field('f_email','Email','email',0);
+ if(onboard){h+=field('f_dob','Date of birth','date',0)+field('f_address','Home address','text',1)+field('f_nokName','Next of kin: full name','text',1)+field('f_nokPhone','Next of kin: phone','tel',1)+field('f_bank','Bank name','text',0,'For salary payment')+field('f_acct','Account number','text',0);
+  docs=(info.docs||[]).map(String);docs.forEach((d,i)=>{h+='<label for="d'+i+'">'+esc(d)+' *</label><input id="d'+i+'" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp">'})}
+ else{h+='<label for="cv">Your CV *</label><input id="cv" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"><div class="hint">PDF, Word or picture, up to 5 MB each.</div><label for="more">Other documents (certificates, ID, and so on)</label><input id="more" type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"><div class="hint">Up to 5 files.</div><label for="f_note">Anything you want us to know</label><textarea id="f_note" rows="3" maxlength="2000"></textarea>'}
+ h+='<div id="msg" class="err" role="alert"></div><button id="go" type="submit">'+(onboard?'Send my documents':'Submit application')+'</button></form>';
+ show(h);const f=document.getElementById('f'),msg=document.getElementById('msg'),go=document.getElementById('go'),v=id=>(document.getElementById(id)||{}).value||'';
+ f.addEventListener('submit',async e=>{e.preventDefault();msg.textContent='';
+  const name=v('f_name').trim(),phone=v('f_phone').trim(),email=v('f_email').trim();
+  if(name.length<2)return msg.textContent='Please enter your full name.';
+  if(!onboard&&!phone&&!email)return msg.textContent='Please enter a phone number or an email.';
+  if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return msg.textContent='Please check your email address.';
+  const list=[];
+  if(onboard){if(!v('f_address').trim()||!v('f_nokName').trim()||!v('f_nokPhone').trim())return msg.textContent='Please fill your address and next of kin.';
+   for(let i=0;i<docs.length;i++){const fl=document.getElementById('d'+i).files[0],w=checkFile(fl,docs[i]);if(w)return msg.textContent=w;list.push({f:fl,label:docs[i]})}}
+  else{const cv=document.getElementById('cv').files[0],w=checkFile(cv,'CV');if(w)return msg.textContent=w;list.push({f:cv,label:'CV'});
+   const more=[...document.getElementById('more').files];if(more.length>5)return msg.textContent='Please choose at most 5 other documents.';
+   for(const m of more){const w2=checkFile(m,m.name);if(w2)return msg.textContent=w2;list.push({f:m,label:'Other'})}}
+  go.disabled=true;go.textContent='Uploading… please wait';
+  try{const files=[];for(const it of list){const path=await upload(it.f);files.push({path,name:it.f.name,label:it.label,size:it.f.size})}
+   const p={name,phone,email,note:v('f_note'),files};if(onboard)['dob','address','nokName','nokPhone','bank','acct'].forEach(k=>p[k]=v('f_'+k).trim());
+   await rpc('recruit_submit',{tok,p});
+   show('<h1>Thank you</h1><div class="card ok">'+(onboard?'Your documents have been received. We will contact you with your start details.':'Your application has been received. We will contact you if you are shortlisted.')+'</div>')}
+  catch(err){msg.textContent=err.message||'Something went wrong. Please try again.';go.disabled=false;go.textContent=onboard?'Send my documents':'Submit application'}})
+}).catch(e=>fail(e.message||'Could not load. Try again later.'));
+})();
+</script></body></html>
