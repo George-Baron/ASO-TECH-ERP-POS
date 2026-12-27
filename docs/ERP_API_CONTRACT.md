@@ -1,0 +1,114 @@
+# Server API contract: `/erp/v1` (shared foundation, slice 1)
+
+Base address: `server` (or `wms`) in `config.js`, the same Render server. Browser client: `js/00-api.js` (`API.get`, `API.post`, `API.me`, `API.nextNumber`, `API.audit`).
+
+Common rules
+- Header `Authorization: Bearer <Supabase access token>`. The server verifies it with Supabase; user, role, company and branch come from the `profiles` table.
+- Header `X-Request-Id` (8 to 64 letters, digits, `_`, `-`): optional; returned on every response and written to the audit log. Errors are `{ "error", "code", "request_id" }`.
+- Header `Idempotency-Key` on changes: same key and same body returns the first answer (`replayed: true`); same key with a different body is 409.
+- Rate limit: 240 requests a minute per user per server instance (setting `ERP_RATE_PER_MINUTE`), 429 with `Retry-After`.
+- The client retries GET only (3 tries), has a 20 s timeout, refreshes the session once on 401, and reports `SESSION_EXPIRED`, `TIMEOUT`, `NETWORK`.
+
+| Endpoint | Method | Who | Request | Response | Errors | Audit |
+|---|---|---|---|---|---|---|
+| `/health` | GET | anyone | none | `{ok, api, time}` | | no |
+| `/me` | GET | any active user | none | user (id, name, role, branch, company), company, server time | 401, 403 | no |
+| `/audit` | GET | admin, manager, auditor | filters: module, entity, record, action, user, from, to, limit (max 200), offset | rows, limit, offset; own company only, own branch for branch users | 403 | no |
+| `/numbering/next` | POST | admin, manager, purchasing, warehouse, sales, accounts | `{key (2 to 20 capitals), prefix?, perBranch?, branch?, period?, width?}` | `{number}` such as `INV-00001` or `GRN-2026-12-00001` | 400, 403, 409, 422 | yes (`foundation/numbering/next`) |
+
+### Approvals and notifications (`/erp/v1/approvals`, `/erp/v1/notifications`)
+Policies say when approval is needed (module, entity, amount range, optional branch) and who approves (levels in order; steps in the same level run side by side; each step has a role, a count and an optional approval limit; the first level whose limit covers the amount ends the chain). No matching policy means `{required:false, status:"not_required"}`.
+
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/approvals/policies` | GET | admin, manager, auditor | policies with steps |
+| `/approvals/policies` | POST | admin | `{name, module, entity, min_amount?, max_amount?, branch_id?, separation?, expire_hours?, escalate_hours?, steps:[{level, role, required?, limit?}]}` |
+| `/approvals/policies/:id/active` | POST | admin | `{active}` |
+| `/approvals` | POST | any signed-in user (own branch) | submit `{module, entity, record, amount, branch?, payload?, reason?}`. Module services will call the engine directly with a server-computed amount. 409 `ERP_APPROVAL_OPEN` if the record already has a pending request |
+| `/approvals?mine=pending` / `?requested=1` / `?status=` | GET | any | inbox: only requests this user can act on now |
+| `/approvals/:id` | GET | same company and branch (or requester) | request, history, steps, `can_decide` |
+| `/approvals/:id/decide` | POST | an approver for the current level | `{decision:"approve"\|"reject", comment}`; reject needs a comment; 403 `ERP_APPROVAL_SEPARATION` for own request; 409 if not pending |
+| `/approvals/:id/cancel` | POST | requester or admin | |
+| `/approvals/:id/resubmit` | POST | requester or admin | only rejected, expired or cancelled; new request, version + 1 |
+| `/approvals/check?module&entity&record` | GET | any | `{found, approved, status}` for modules to gate on |
+| `/approvals/delegations` | GET, POST | any (admin may set for others) | `{to_user, valid_from?, valid_to}` |
+| `/approvals/delegations/:id/end` | POST | owner or admin | |
+| `/notifications`, `/notifications/count`, `/notifications/read` | GET, GET, POST | own only | `read` takes `{ids}` or `{all:true}` |
+
+Background: `/jobs/approvals` (also in `/jobs/tick`, every 15 minutes) expires and escalates requests. An escalated request can be decided by an administrator.
+
+### Sign-in security (`/erp/v1/auth`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/auth/failed` | POST | no sign-in, 20 a minute per address | `{username}`; always `{ok:true}`; 5 failures in 15 min lock the account 15 min |
+| `/auth/success` | POST | signed-in user | records a sign-in |
+| `/auth/history` | GET | own; `?all=1` admin | |
+| `/auth/locks` | GET | admin | |
+| `/auth/lock`, `/auth/unlock` | POST | admin | `{user_id, minutes?, reason?}`; audited. A locked user gets 423 `ERP_LOCKED` on every call |
+
+### Documents (`/erp/v1/documents`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/documents` | POST | any signed-in user (HR and payroll: admin) | `{module, entity, record, filename, data_base64, branch?}`; types pdf, png, jpg, webp, csv, txt, xlsx, docx; max 5 MB; content checked against type |
+| `/documents?module&entity&record` | GET | same company and branch | list |
+| `/documents/:id/download` | GET | same company and branch | attachment, `nosniff`; HR and payroll downloads audited |
+| `/documents/:id` | DELETE | uploader or admin | hidden, row kept, audited |
+Locked users (423) are refused by every server API, not only `/erp/v1`.
+
+### Inventory (`/erp/v1/inventory`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/available?product&branch` | GET | signed in (own branch; head office names a branch) | on_hand, sellable, quarantined, damaged, expired, held_for_delivery_orders, reserved, available |
+| `/reservations` | POST | admin, manager, warehouse, sales, purchasing, accounts | `{product, qty, source_module, source_entity, source_ref, branch?, idempotency_key?, expires_minutes?}`; 409 `INV_INSUFFICIENT`; repeat with the same key returns the same reservation (200) |
+| `/reservations?product&status&source_ref` | GET | same | |
+| `/reservations/:id/release`, `/consume` | POST | same | consume `{qty?}`; the stock itself moves through the delivery process |
+| `/adjustments` | POST | roles with stock.adjust | `{product, loc, lot?, qty (signed), reason, unit_cost?, branch?}`; posts at once, or returns `approval.required` and waits for approval (policy module `inventory`, entity `adjustment`) |
+| `/adjustments/:id/apply` | POST | stock.adjust | only after the approval request is approved; 409 `INV_NOT_APPROVED` |
+| `/adjustments` | GET | | list with approval status |
+| `/valuation?branch&method=avg\|fifo` | GET | admin, manager, accounts, warehouse, purchasing | |
+| `/moves?product&loc&type&ref&from&to&limit&offset` | GET | | ledger history |
+| `/reconcile?branch` | GET | | ledger vs stock view |
+
+### Products (`/erp/v1/products`) and more inventory
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/products` | POST | admin, manager, purchasing | `{sku, name, barcode?, barcodes?:[{code,n}], category, uom, cost, price, tax, reorder, track, mk, packs:[{n, mk, price, name, barcode}]}`; price from markup is computed on the server; 409 `ERP_DUPLICATE_SKU` / `ERP_DUPLICATE_BARCODE`; warns on wrong check digit |
+| `/products/:id` | POST or PUT | same | partial update, `expected_u` for conflict check (409 `ERP_CONFLICT`), `reason`; writes price history |
+| `/products/:id` | DELETE | admin, manager | soft delete; 409 `ERP_HAS_STOCK` / `ERP_HAS_RESERVATION` |
+| `/products?q&category&limit&offset`, `/products/:id`, `/products/lookup?code`, `/products/categories` | GET | any product-viewing role | lookup returns pack units |
+| `/products/:id/price-history` | GET | not sales | |
+| `/inventory/lots` | POST, GET | warehouse roles / any | `?product&status=expired\|expiring\|ok&expiring_days` |
+| `/inventory/fefo?product&qty` | GET | any | lots to take, earliest expiry first, expired excluded |
+| `/inventory/convert?product&qty&from&to` | GET | any | units: `piece`, `12`, `pack:12` or the pack name |
+| `/inventory/reorder?branch` | GET | any | products at or below their reorder level |
+| `/inventory/quality?branch` | GET | admin, manager, accounts, warehouse | data quality checks |
+
+### Procurement (`/erp/v1/procurement`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/pos` | POST, GET | admin, manager, purchasing (view also warehouse, accounts) | create `{branch, vendorId, lines:[{p,q,c?,d?}], note}`; blank cost uses the best vendor price, then product cost; total computed on the server |
+| `/pos/:id` | GET, POST/PUT | same | update only drafts, `expected_u` for conflicts (409) |
+| `/pos/:id/submit` | POST | same | confirms, or sends for approval when a policy (module procurement, entity po) applies |
+| `/pos/:id/settle` | POST | same | awaiting becomes confirmed once approved, or draft if rejected |
+| `/pos/:id/cancel`, `/pos/:id/close` | POST | same | cancel refused after receipts (409 `PRO_HAS_RECEIPTS`); close short only for partly received, reason required |
+| `/bills` | POST, GET | admin, manager, purchasing, accounts | 3-way match; 409 `PRO_PRICE_VARIANCE` / `PRO_DUP_INVOICE`; 422 `PRO_OVER_BILL`; 409 `ACC_PERIOD_CLOSED`; posts the journal |
+| `/returns` | POST, GET | admin, manager, purchasing, accounts | `{poId, loc, reason, method: credit\|1000\|1010, lines:[{i,k,lot?}]}`; 422 `PRO_OVER_RETURN`, 422 `PRO_BAD_LOCATION`; stock short at the location is refused (WMS error) |
+| `/prices`, `/prices/best?product&qty` | GET, POST | edit: admin, manager, purchasing | vendor price list |
+| `/requests`, `/requests/:id/decide`, `/requests/:id/orders` | GET, POST | decide: admin, manager | approved requests become orders grouped by vendor |
+
+### Accounting (`/erp/v1/accounting`)
+| Endpoint | Method | Who | Notes |
+|---|---|---|---|
+| `/accounts` | GET, POST | view/save: admin, accounts, manager | POST creates or updates `{id,name,type,active}`; type locked once posted (409 `ACC_TYPE_LOCKED`) |
+| `/journals` | POST, GET | admin, accounts, manager | `{branch,date,memo,ref,lines:[{acc,dr,cr}]}`; 422 `ACC_UNBALANCED` / `ACC_NO_ACCOUNT` / `ACC_INACTIVE`; 409 `ACC_PERIOD_CLOSED`; GET filters `from,to,acc,q,branch` |
+| `/journals/:id/reverse` | POST | same | `{reason,date?}`; 409 `ACC_ALREADY_REVERSED` / `ACC_IS_REVERSAL` |
+| `/periods`, `/periods/generate`, `/periods/:id` | GET, POST | close/reopen: admin, accounts (reopen: admin only, reason) | 409 `ACC_PERIOD_NOT_ENDED` / `ACC_EARLIER_OPEN` |
+| `/payments` | POST | admin, accounts, manager | `{kind:bill\|inv, doc, amt, acc, date?, ref?}`; 422 `ACC_OVERPAY`, `ACC_BAD_PAY_ACCOUNT` |
+| `/trial-balance?from&to&branch`, `/ledger/:acc?from&to` | GET | admin, accounts, manager | straight from the journals |
+| `/reports/pl?from&to`, `/reports/bs?asof` | GET | admin, accounts, manager | profit and loss, balance sheet |
+| `/year-end` | POST | admin, accounts | `{fy, branch}`; 409 `ACC_YEAR_NOT_ENDED` / `ACC_YE_DONE` / `ACC_NOTHING_TO_CLOSE` |
+| `/budgets?fy`, `/budgets` | GET, POST | save: admin, accounts | `{fy, rows:[{acc, m:[12]}]}` income and expense accounts only |
+| `/assets`, `/assets/:id/schedule`, `/assets/:id/dispose`, `/depreciation` | GET, POST | write: admin, accounts | depreciation `{branch, through:'YYYY-MM'}` posts all due months in one transaction |
+| `/bank?acc`, `/bank/statement`, `/bank/match`, `/bank/reconcile`, `/bank/reconcile/:id/undo` | GET, POST | write: admin, accounts | finish refused unless the difference is zero (409 `ACC_REC_DIFF`) |
+
+Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.

@@ -1,0 +1,26 @@
+// Plain-language index of the manufacturing API, served at GET /mfg/v1/api.  Paths are relative to /mfg/v1.
+export const API_INDEX = {
+  version: 5, auth: 'Authorization: Bearer <Supabase user token>; X-Branch for head-office users; Idempotency-Key on posting calls',
+  groups: [
+    ['/me, /health, /audit', 'GET', 'mfg.view', 'who you are, server health, audit trail'],
+    ['/plants, /workcentres, /machines', 'GET, POST', 'view / config', 'factory master data; GET /machines/:id/check for availability'],
+    ['/products', 'GET, POST', 'view / edit', 'manufacturing profile of a product'],
+    ['/changes', 'GET, POST', 'view / edit, approve', 'engineering change requests and orders (maker-checker)'],
+    ['/boms, /routings', 'GET, POST', 'view / edit, approve', 'versioned bills of materials and routings, explode, where-used, compare, cost'],
+    ['/demands, /mps, /mrp, /schedules, /capacity, /rough-cut, /params, /calendar', 'GET, POST', 'view / plan, approve', 'planning'],
+    ['/orders', 'GET, POST', 'view / order', 'production orders; /orders/:id/release (approve), cancel, issue, return, scrap, receive, complete, close (approve), ops/:seq/start|report|finish|skip|subcon-send|subcon-receive, variance'],
+    ['/orders/tx/:id/reverse', 'POST', 'mfg.approve', 'reverse an hours, subcontract or scrap entry'],
+    ['/downtime', 'GET, POST', 'view / floor', 'start, end and report stoppages'],
+    ['/wip', 'GET', 'mfg.view', 'work in process'],
+    ['/quality/plans|inspections|ncrs|capas|maint|maintplans|incidents', 'GET', 'mfg.view', 'lists'],
+    ['/quality/plans, /quality/inspections/:id/decide, /quality/ncrs/:id/dispose, /quality/capas', 'POST', 'mfg.quality', 'quality workflow'],
+    ['/trace?product=&lot=', 'GET', 'mfg.view', 'batch genealogy both ways'],
+    ['/variance?from=&to=', 'GET', 'mfg.view', 'variance of finished orders'],
+    ['/maintenance, /incidents', 'GET, POST', 'view / floor, quality, config', 'maintenance plans and orders, safety incidents'],
+    ['/control', 'GET', 'admin, manager, auditor', 'tests the fifteen control rules on the real data'],
+    ['/dashboard, /alerts', 'GET', 'mfg.view', 'key figures and rule-based alerts'],
+    ['/reports, /reports/:name?from=&to=', 'GET', 'mfg.view', 'the reports pack (35 reports, JSON; the screen can export CSV)'],
+    ['/consolidated', 'GET', 'admin, auditor', 'every factory side by side'],
+  ].map(([path, methods, permission, about]) => ({ path, methods, permission, about })),
+  errors: 'Every refusal is { error: plain-language message, code }. Codes start with MFG_ or WMS_.',
+};

@@ -4,8 +4,12 @@
 // It connects with the database connection string (DATABASE_URL), so keep it only in the host's environment settings.
 // UNTESTED on a real Render or Supabase account. Tested against a local Postgres with the project's SQL files.
 import http from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import pg from 'pg';
+import { mountWms, makeAlertCycle } from './wms/index.js';
+import { mountMfg } from './mfg/index.js';
+import { mountReport, makeReportEngine } from './report/index.js';
+import { mountErp, makeErp } from './erp/index.js';
 import {
   allowed, allowedActions, bearer, checkRefs, closed, dailyRemaining, escalated, requestFromProposal, safeEqual,
   sha256Hex, signWebhook, taskFromProposal, tasksToAutoClose, tasksToEscalate, validateProposals,
@@ -15,6 +19,7 @@ const env = process.env;
 const ENGINE_LEVEL = Math.min(3, Math.max(0, parseInt(env.ENGINE_LEVEL || '0', 10) || 0));
 const ssl = env.PGSSL === 'off' ? false : env.DATABASE_CA ? { ca: env.DATABASE_CA } : { rejectUnauthorized: false };
 export const pool = new pg.Pool({ connectionString: env.DATABASE_URL, ssl, max: 5, idleTimeoutMillis: 30000 });
+pool.on('error', (e) => console.error('database connection error (the pool will reconnect):', e && e.message));   // an idle connection dropped by the database must not crash the server
 const q = (sql, p) => pool.query(sql, p);
 const today = () => new Date().toISOString().slice(0, 10);
 const J = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -209,6 +214,8 @@ async function mark(name, status, detail) {
   await q(`insert into server_jobs(name, last_run, last_status, last_detail) values ($1, now(), $2, $3)
            on conflict (name) do update set last_run = now(), last_status = $2, last_detail = $3`, [name, status, String(detail).slice(0, 500)]);
 }
+const reportEngine = makeReportEngine(pool);
+const erpCore = makeErp(pool);
 export async function tick() {
   const lockc = await pool.connect();   // advisory locks belong to one connection, so keep this one until the tick ends
   const got = (await lockc.query('select pg_try_advisory_lock(7731) as ok')).rows[0].ok;   // one tick at a time
@@ -216,6 +223,12 @@ export async function tick() {
   const out = {};
   try {
     try { out.webhooks = await dispatchWebhooks(); await mark('webhooks', 'ok', JSON.stringify(out.webhooks)); } catch (e) { out.webhooks = { error: e.message }; await mark('webhooks', 'error', e.message); }
+    if (await due('reports-nightly', 6 * 3600000)) {
+      try { out.reports = await reportEngine.nightly(); await mark('reports-nightly', 'ok', JSON.stringify(out.reports)); } catch (e) { out.reports = { error: e.message }; await mark('reports-nightly', 'error', e.message); }
+    }
+    if (await due('approvals', 15 * 60000)) {
+      try { out.approvals = await erpCore.approvals.runDue(); await mark('approvals', 'ok', JSON.stringify(out.approvals)); } catch (e) { out.approvals = { error: e.message }; await mark('approvals', 'error', e.message); }
+    }
     if (ENGINE_LEVEL > 0 && await due('engine', 30 * 60000)) {
       try { out.engine = await runEngine(); await mark('engine', 'ok', JSON.stringify(out.engine)); } catch (e) { out.engine = { error: e.message }; await mark('engine', 'error', e.message); }
     }
@@ -229,18 +242,37 @@ export async function tick() {
 }
 
 /* ---------------- HTTP ---------------- */
-export function makeServer() {
+export function makeServer(opts = {}) {
+  const wms = mountWms({ pool, env, readBody, verify: opts.wmsVerify });
+  const alertCycle = makeAlertCycle({ pool, env, createHmac, fetchImpl: opts.alertFetch, resolve: opts.alertResolve });
+  const mfg = mountMfg({ pool, env, readBody, verify: opts.wmsVerify });
+  const rep = mountReport({ pool, env, readBody, verify: opts.wmsVerify });
+  const erpH = mountErp({ pool, env, readBody, verify: opts.wmsVerify });
   return http.createServer(async (req, res) => {
     try {
       const parts = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean);
       if (parts[0] === 'health') { try { await q('select 1'); return J(res, 200, { ok: true, db: true, engineLevel: ENGINE_LEVEL }); } catch { return J(res, 503, { ok: false, db: false }); } }
+      if (parts[0] === 'erp') return await erpH(req, res, parts, env.WMS_ALLOWED_ORIGIN);
+      if (parts[0] === 'report') return await rep(req, res, parts, env.WMS_ALLOWED_ORIGIN);
+      if (parts[0] === 'mfg') return await mfg(req, res, parts, env.WMS_ALLOWED_ORIGIN);
+      if (parts[0] === 'wms') return await wms(req, res, parts, env.WMS_ALLOWED_ORIGIN);
       if (parts[0] === 'api') return await api(req, res, parts);
       if (parts[0] === 'jobs') {
         if (req.method !== 'POST') return J(res, 405, { error: 'Use POST' });
         if (!safeEqual(String(req.headers['x-cron-secret'] || ''), env.CRON_SECRET || '\u0000')) return J(res, 403, { error: 'forbidden' });
         if (parts[1] === 'tick') return J(res, 200, await tick());
         if (parts[1] === 'webhooks') return J(res, 200, await dispatchWebhooks());
+        if (parts[1] === 'approvals') return J(res, 200, await erpCore.approvals.runDue());
         if (parts[1] === 'engine') return J(res, 200, await runEngine());
+        if (parts[1] === 'reports') return J(res, 200, await rep.engine.nightly());   // nightly summary refresh; call once a day (or let ENABLE_TIMERS do it)
+        if (parts[1] === 'wms-agents') {   // runs the warehouse assistants for every branch; call from a cron every 15-60 minutes
+          const { rows: br } = await q("select id from records where coll='branches' and not coalesce((data->>'del')::boolean,false)"); const out = {};
+          for (const b of br) {
+            try { out[b.id] = (await q("select public.wms_agent_run('cron','agent',$1,null) as r", [b.id])).rows[0].r; } catch (e) { out[b.id] = { error: String(e.message).slice(0, 120) }; }
+            try { out[b.id] = { ...(out[b.id] || {}), alerts: await alertCycle(b.id) }; } catch (e) { out[b.id] = { ...(out[b.id] || {}), alerts: { error: String(e.message).slice(0, 120) } }; }
+          }
+          return J(res, 200, { branches: out });
+        }
         if (parts[1] === 'ai') {
           let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch {}
           const names = b.agent === 'all' ? Object.keys(AGENTS) : [b.agent];

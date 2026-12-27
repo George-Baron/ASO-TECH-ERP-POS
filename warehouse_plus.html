@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warehouse tools</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1d2330;--mu:#667085;--card:#fff;--bd:#d5d9e2;--ac:#0b6b5c;--acf:#fff;--red:#b42318;--amb:#b54708;--ok:#067647}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e8ebf1;--mu:#98a2b3;--card:#1a1f28;--bd:#2f3646;--ac:#3fb8a2;--acf:#06201b;--red:#f97066;--amb:#fdb022;--ok:#47cd89}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:12px 16px 60px}h1{font-size:22px;margin:8px 0}h2{font-size:16px;margin:22px 0 8px}.mu{color:var(--mu);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.kpi,.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.kpi b{display:block;font-size:22px}.kpi.bad b{color:var(--red)}.card{margin-top:8px}
+button{padding:9px 14px;border:0;border-radius:8px;background:var(--ac);color:var(--acf);font:inherit;font-weight:700;cursor:pointer}button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd)}button:disabled{opacity:.5}
+input,select{padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;max-width:100%}label{display:block;margin-top:8px;font-weight:600;font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.sev{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--bd)}
+.sev.high{color:var(--red);border-color:var(--red)}.sev.medium{color:var(--amb);border-color:var(--amb)}.err{color:var(--red);font-weight:600;margin-top:8px}.good{color:var(--ok);font-weight:600;margin-top:8px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.acts{display:flex;gap:8px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}nav button{background:transparent;color:var(--fg);border:1px solid var(--bd)}nav button[aria-current=true]{background:var(--ac);color:var(--acf);border-color:var(--ac)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left}th{color:var(--mu);font-size:12px}td.n{text-align:right}.tw{overflow-x:auto}.pill{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--bd);font-size:12px}
+.lab{background:#fff;color:#000;padding:10px;border-radius:8px;display:inline-block;max-width:100%}.lab img{max-width:100%;height:auto;display:block}.frm{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+@media print{body *{visibility:hidden}#labprint,#labprint *{visibility:visible}#labprint{position:absolute;left:0;top:0}}
+</style></head><body><main id="app"></main>
+<script src="config.js"></script>
+<script src="config.js"></script>
+<script>
+(function(){
+'use strict';
+const C=window.ASO_CONFIG||{},SB=(C.url||'').replace(/\/$/,''),API=(C.wms||'').replace(/\/$/,''),app=document.getElementById('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sess={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+const uid=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return'c'+[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const TABS=[['insp','Inspections'],['pal','Pallets'],['lab','Labels'],['car','Carriers and tracking'],['alr','Alerts'],['cn','Credit notes']];
+let labK='location',labC='',token=sess.get('asoWpTok'),user=null,branch=sess.get('asoWpBranch'),tab=sess.get('asoWpTab')||'insp',D={},msg='',ok='',busy=false,sel=null,lab=null;
+async function api(method,path,body,key){
+  if(!API)throw new Error('This page is not set up: add the warehouse server address (wms) in config.js.');
+  const h={'content-type':'application/json'};if(token)h.authorization='Bearer '+token;if(branch)h['x-branch']=branch;if(key)h['idempotency-key']=key;
+  let r;try{r=await fetch(API+'/wms/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined})}catch(e){throw new Error('No connection to the warehouse server')}
+  let j=null;try{j=await r.json()}catch(e){}
+  if(r.status===401){sess.set('asoWpTok','');token='';user=null;render();throw new Error('Please sign in again')}
+  if(!r.ok){const x=new Error((j&&j.error)||'Request failed');x.code=j&&j.code;throw x}return j}
+async function login(un,pw){const email=String(un).trim().toLowerCase()+'@'+(C.emailDomain||'aso-tech.app');
+  const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'content-type':'application/json',apikey:C.key},body:JSON.stringify({email,password:pw})});
+  const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error('Wrong username or password');token=j.access_token;sess.set('asoWpTok',token)}
+const num=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:2});
+const mgr=()=>user&&(user.role==='admin'||user.role==='manager');
+const dt=s=>s?String(s).slice(0,16).replace('T',' '):'';
+const table=(cols,rows)=>`<div class="tw card"><table><thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${cols.length}" class="mu">Nothing here.</td></tr>`}</tbody></table></div>`;
+function view(){
+  if(tab==='insp'){const L=D.insp||[];return `<p class="mu">Goods that need a quality check are received into the quarantine bin and wait here. ${mgr()?'':'Only a manager or administrator can decide.'}</p>`+table(['No','Item','Lot or serial','Qty','Order','Received',''],L.filter(x=>x.status==='pending').map(x=>`<tr><td>${esc(x.no)}</td><td>${esc(x.pname)}</td><td>${esc(x.lot)}</td><td class="n">${esc(num(x.qty))}</td><td>${esc(x.src)}</td><td>${esc(x.date)}</td><td>${mgr()?`<button data-a="idec" data-id="${esc(x.id)}" data-q="${esc(x.qty)}">Decide</button>`:'<span class="mu">waiting for a manager</span>'}</td></tr>`))+`<p class="mu">${L.filter(x=>x.status!=='pending').length} decided inspection(s) in the last list.</p>`}
+  if(tab==='pal'){const L=D.pal||[];let h=`<div class="bar"><span class="mu">A pallet holds closed packages and carries a scannable SSCC number.</span><button data-a="pnew">New pallet</button></div>`+table(['SSCC','Status','Packages','Weight kg','Shipment',''],L.map(p=>`<tr><td>${esc(p.sscc)}</td><td><span class="pill">${esc(p.status)}</span></td><td class="n">${esc((p.packages||[]).length)}</td><td class="n">${esc(p.weight_kg==null?'':num(p.weight_kg))}</td><td>${esc(p.shipment_no||'')}</td><td><button class="sec" data-a="psel" data-id="${esc(p.id)}">Open</button></td></tr>`));
+    if(sel){h+=`<div class="card"><h2>Pallet ${esc(sel.sscc)} <span class="pill">${esc(sel.status)}</span></h2>`+table(['Product','Lot','Qty'],(sel.contents||[]).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.lot)}</td><td class="n">${esc(num(c.qty))}</td></tr>`))+`<p class="mu">Packages: ${esc((sel.packages||[]).map(k=>k.no).join(', ')||'none')}</p>`;
+      if(sel.status==='open')h+=`<div class="frm"><div><label for="pk">Add a package (its number)</label><input id="pk" placeholder="scan or type"></div><button data-a="padd">Add</button><button class="sec" data-a="pclose">Close the pallet</button><button class="sec" data-a="pcancel">Cancel pallet</button></div>`;
+      if(sel.status==='closed')h+=`<div class="frm"><button class="sec" data-a="pcancel">Cancel pallet</button></div>`;
+      h+=`<p><button class="sec" data-a="plabel">Print pallet label</button></p></div>`}return h}
+  if(tab==='lab'){let h=`<div class="card"><div class="frm"><div><label for="lk">What to label</label><select id="lk">${[['location','Bin or location'],['product','Product'],['pallet','Pallet'],['package','Package']].map(x=>`<option value="${x[0]}"${x[0]===labK?' selected':''}>${x[1]}</option>`).join('')}</select></div><div><label for="lc">Scan or type its code (a pallet takes its SSCC)</label><input id="lc" value="${esc(labC)}"></div><button data-a="lmake">Make the label</button></div></div>`;
+    if(lab){h+=`<div class="card"><div id="labprint" class="lab"><img alt="Barcode for ${esc(lab.human)}" src="data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(lab.svg||'')))}"><div>${lab.text.map(x=>`<div>${esc(x)}</div>`).join('')}</div></div><p class="acts"><button data-a="lprint">Print</button><button class="sec" data-a="lzpl">Download for a Zebra printer (.zpl)</button></p><p class="mu">Print uses the browser's print window. The .zpl file can be sent to a Zebra-type printer.</p></div>`}return h}
+  if(tab==='car'){let h=table(['Code','Carrier','Tracking link','Active'],(D.car||[]).map(c=>`<tr><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td class="mu">${esc(c.tracking_url)}</td><td>${c.active?'yes':'no'}</td></tr>`));
+    if(mgr())h+=`<div class="card"><h2>Add or change a carrier</h2><div class="frm"><div><label for="cc">Code</label><input id="cc" size="8" placeholder="DHL"></div><div><label for="cn">Name</label><input id="cn"></div><div><label for="cu">Tracking link, with {tracking} where the number goes</label><input id="cu" size="40" placeholder="https://carrier.example/track?n={tracking}"></div><div><label for="ca">Active</label><select id="ca"><option value="1">Yes</option><option value="0">No</option></select></div><button data-a="csave">Save</button></div></div>`;
+    h+=`<h2>Shipments</h2>`+table(['Shipment','Status','Carrier','Tracking number',''],(D.shp||[]).map(s=>`<tr><td>${esc(s.no)}</td><td><span class="pill">${esc(s.status)}</span></td><td>${esc(s.carrier||'')}</td><td>${esc(s.tracking||'')}</td><td><button class="sec" data-a="strack" data-id="${esc(s.id)}">Set carrier and number</button> ${D.links&&D.links[s.id]?`<a href="${esc(D.links[s.id])}" target="_blank" rel="noopener noreferrer">Track</a>`:''}</td></tr>`));return h}
+  if(tab==='alr'){const R=D.rule||{};let h=`<div class="card"><h2>When to alert</h2><p class="mu">Serious findings from the assistants are collected here once each. If you add a webhook address, the server also sends each one there (title and severity only). It does not send email.</p><div class="frm"><div><label for="rs">Alert me for</label><select id="rs" ${mgr()?'':'disabled'}>${[['high','Urgent findings only'],['medium','Urgent and medium'],['info','Everything']].map(x=>`<option value="${x[0]}"${x[0]===R.min_severity?' selected':''}>${x[1]}</option>`).join('')}</select></div><div><label for="re">Alerts</label><select id="re" ${mgr()?'':'disabled'}><option value="1"${R.enabled?' selected':''}>On</option><option value="0"${R.enabled?'':' selected'}>Off</option></select></div><div><label for="rw">Webhook address (https) ${R.webhook_set?'(one is saved; leave empty to remove it)':''}</label><input id="rw" size="36" ${mgr()?'':'disabled'} placeholder="optional"></div>${mgr()?'<button data-a="rsave">Save</button>':''}</div></div>`;
+    h+=table(['When','Severity','Alert','Sent','',''],(D.alr||[]).map(a=>`<tr><td>${esc(dt(a.created_at))}</td><td><span class="sev ${esc(a.severity)}">${esc(a.severity)}</span></td><td>${esc(a.title)}</td><td>${a.delivered_at?'yes':(a.last_error?esc(a.last_error):'')}</td><td>${a.ack_at?'seen':`<button class="sec" data-a="aack" data-id="${esc(a.id)}">Got it</button>`}</td></tr>`));return h}
+  if(tab==='cn'){return `<p class="mu">When goods come back against an invoiced order, a draft credit note is made. A manager other than the person who took the goods back approves it. Only then are the accounts changed.</p>`+table(['Credit note','Customer','Invoice','Item','Qty','Net','Tax','Total','Status',''],(D.cn||[]).map(c=>`<tr><td>${esc(c.no)}</td><td>${esc(c.customer||'')}</td><td>${esc(c.invoice_no||'')}</td><td>${esc(c.pname||'')}</td><td class="n">${esc(num(c.qty))}</td><td class="n">${esc(num(c.net))}</td><td class="n">${esc(num(c.tax))}</td><td class="n">${esc(num(c.total))}</td><td><span class="pill">${esc(c.status)}</span></td><td>${c.status==='draft'&&mgr()?`<button data-a="cok" data-id="${esc(c.id)}">Approve</button> <button class="sec" data-a="cno" data-id="${esc(c.id)}">Reject</button>`:''}</td></tr>`))}
+  return ''}
+function render(){
+  if(!SB||!C.key){app.innerHTML='<h1>Warehouse tools</h1><div class="card">This page is not set up yet (config.js).</div>';return}
+  if(!token){app.innerHTML=`<h1>Warehouse tools</h1><form class="card" id="lf"><label for="un">Username</label><input id="un" autocomplete="username"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"><label for="br">Branch id (head office only)</label><input id="br" value="${esc(branch)}"><p><button>Sign in</button></p>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}</form>`;
+    document.getElementById('lf').onsubmit=async e=>{e.preventDefault();msg='';branch=document.getElementById('br').value.trim();sess.set('asoWpBranch',branch);try{await login(document.getElementById('un').value,document.getElementById('pw').value);await load()}catch(x){msg=x.message;render()}};return}
+  let h=`<div class="bar"><h1>Warehouse tools</h1><div class="acts"><button class="sec" data-a="refresh">Refresh</button><button class="sec" data-a="out">Sign out</button></div></div><div class="mu">${esc(user?user.name:'')} · branch ${esc(user?user.branch:'')}</div><nav aria-label="Sections">${TABS.map(t=>`<button data-a="tab" data-id="${t[0]}"${t[0]===tab?' aria-current="true"':''}>${t[1]}</button>`).join('')}</nav>`;
+  if(msg)h+=`<div class="err" role="alert">${esc(msg)}</div>`;if(ok)h+=`<div class="good">${esc(ok)}</div>`;
+  app.innerHTML=h+view();app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>ACT[b.dataset.a](b.dataset.id,b))}
+async function load(keep){try{if(!user)user=await api('GET','/me');
+  if(tab==='insp')D.insp=await api('GET','/inspections');
+  if(tab==='pal'){D.pal=await api('GET','/pallets');if(sel){try{sel=await api('GET','/pallets/'+encodeURIComponent(sel.id))}catch(e){sel=null}}}
+  if(tab==='car'){D.car=await api('GET','/carriers');D.shp=await api('GET','/shipments');D.links={};await Promise.all(D.shp.filter(s=>s.tracking).map(async s=>{try{D.links[s.id]=(await api('GET','/shipments/'+encodeURIComponent(s.id)+'/tracking')).link}catch(e){}}))}
+  if(tab==='alr'){D.rule=await api('GET','/alerts/rule');D.alr=await api('GET','/alerts')}
+  if(tab==='cn')D.cn=await api('GET','/credit-notes');
+  if(!keep){msg='';ok=''}}catch(e){msg=e.message}render()}
+const run=async(fn,done)=>{if(busy)return;busy=true;try{await fn();ok=done||'';msg='';await load(true)}catch(e){msg=e.message;ok='';render()}busy=false};
+const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
+const ACT={
+ refresh(){ok='';load()},out(){sess.set('asoWpTok','');token='';user=null;D={};sel=null;lab=null;render()},
+ tab(id){tab=id;sess.set('asoWpTab',id);lab=null;msg='';ok='';load()},
+ idec(id,b){const q=+b.dataset.q;const a=prompt('How many are accepted? (0 to '+q+')',String(q));if(a===null)return;const acc=+a;if(!(acc>=0&&acc<=q))return alert('Enter a number from 0 to '+q);
+  let reason='',disp='hold';if(acc<q){reason=prompt('Why were '+(q-acc)+' rejected?')||'';if(reason.trim().length<3)return alert('A reason is needed to reject goods.');disp=confirm('Scrap the rejected goods now?\nOK = scrap and write off. Cancel = keep them held in quarantine for the supplier.')?'scrap':'hold'}
+  run(()=>api('POST','/inspections/decide',{inspection:id,accept:acc,reason,disposition:disp},uid()),'Inspection decided.')},
+ pnew(){run(async()=>{sel=await api('POST','/pallets')},'Pallet created.')},
+ async psel(id){try{sel=await api('GET','/pallets/'+encodeURIComponent(id));msg='';render()}catch(e){msg=e.message;render()}},
+ padd(){const c=val('pk');if(!c)return;run(async()=>{const r=await api('POST','/scan/resolve',{code:c});if(r.kind!=='package')throw new Error('That is not a package number.');sel=await api('POST','/pallets/'+encodeURIComponent(sel.id)+'/add',{package:r.package.id})},'Package added.')},
+ pclose(){run(async()=>{sel=await api('POST','/pallets/'+encodeURIComponent(sel.id)+'/close',{})},'Pallet closed. It can now be loaded on a shipment.')},
+ pcancel(){if(!confirm('Cancel this pallet? Its packages become free again.'))return;run(async()=>{await api('POST','/pallets/'+encodeURIComponent(sel.id)+'/cancel');sel=null},'Pallet cancelled.')},
+ plabel(){tab='lab';sess.set('asoWpTab','lab');labK='pallet';labC=sel.sscc;lab=null;msg='';ok='';render()},
+ async lmake(){const k=val('lk'),c=val('lc');labK=k;labC=c;if(!c)return;try{let id=c;if(k!=='pallet'){const r=await api('POST','/scan/resolve',{code:c});id=k==='product'?(r.product&&r.product.id):k==='location'?(r.location&&r.location.id):(r.package&&r.package.id);if(r.kind!==k||!id)throw new Error('That code is not a '+k+'.')}
+  lab=await api('GET','/labels/'+k+'/'+encodeURIComponent(id));msg='';ok='';render()}catch(e){msg=e.message;lab=null;render()}},
+ lprint(){window.print()},
+ lzpl(){const b=new Blob([lab.zpl],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='label.zpl';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
+ csave(){run(()=>api('POST','/carriers',{code:val('cc'),name:val('cn'),trackingUrl:val('cu'),active:val('ca')==='1'}),'Carrier saved.')},
+ strack(id){const c=prompt('Carrier code ('+(D.car||[]).filter(x=>x.active).map(x=>x.code).join(', ')+')');if(!c)return;const t=prompt('Tracking number');if(!t)return;run(()=>api('POST','/shipments/'+encodeURIComponent(id)+'/track',{carrier:c.trim().toUpperCase(),tracking:t.trim()}),'Tracking saved.')},
+ rsave(){run(()=>api('POST','/alerts/rule',{minSeverity:val('rs'),enabled:val('re')==='1',webhookUrl:val('rw')}),'Alert settings saved.')},
+ aack(id){run(()=>api('POST','/alerts/'+encodeURIComponent(id)+'/ack'),'Marked as seen.')},
+ cok(id){if(!confirm('Approve this credit note? The sales, tax and receivable accounts will be updated.'))return;run(()=>api('POST','/credit-notes/decide',{id,decision:'approve'},uid()),'Credit note approved and posted.')},
+ cno(id){const r=prompt('Why is it rejected?');if(!r)return;run(()=>api('POST','/credit-notes/decide',{id,decision:'reject',reason:r},uid()),'Credit note rejected.')}};
+if(token)load();else render();
+})();
+</script></body></html>

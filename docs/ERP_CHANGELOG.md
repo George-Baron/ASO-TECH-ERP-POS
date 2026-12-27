@@ -50,3 +50,6 @@ Newest first. All changes are additive to the original app.
 ## Render server
 - Added `render-server/`: a Node service for Render with the API, webhook delivery, five AI planners (levels 0-4), a scheduled engine (`ENGINE_LEVEL`) and `/jobs/tick`. The POS never calls it. Setup: `docs/ERP_RENDER_SETUP.md`.
 - Fixed during testing: the tick lock now uses one dedicated database connection (a pooled session lock would never have been released).
+
+## More roles and restrictions
+- Added 10 roles (Cashier POS only, POS Supervisor, Inventory Manager, Purchasing Manager, Sales Manager, Production & Quality, HR Officer, Delivery Driver, Project User, Auditor read-only). Each role opens its own home screen. Product costs are hidden from roles without cost access. `supabase_roles.sql` adds the same limits to the database.

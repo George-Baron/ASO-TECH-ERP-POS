@@ -57,7 +57,7 @@ test('health and job auth', async () => {
 });
 
 test('API keys: auth, scope, write limits, rate limit', async () => {
-  await rec('branches', 'B1', { name: 'Main' });
+  await rec('branches', 'B1', { name: 'Main', kind: 'warehouse' });
   await rec('products', 'P1', { name: 'Oil', reorder: 10 });
   const mk = (raw, cols, w) => q('insert into api_keys(name,key_hash,collections,can_write) values ($1,$2,$3,$4)', [raw, createHash('sha256').update(raw).digest('hex'), cols, w]);
   await mk('asot_'+'a'.repeat(48)+'', ['products', 'moves', 'employees'], false);
@@ -217,7 +217,7 @@ test('tick: runs webhooks, engine and enabled agents once, records job state, re
   assert.equal(a.s, 200); assert.ok(a.j.webhooks); assert.ok(a.j.engine); assert.equal(a.j.ai[0].agent, 'inventory');
   const b = await call('POST', '/jobs/tick', { h: cron });
   assert.ok(b.j.webhooks); assert.equal(b.j.engine, undefined); assert.equal(b.j.ai, undefined);   // not due again yet
-  assert.deepEqual((await q('select name from server_jobs order by 1')).rows.map((x) => x.name), ['ai:inventory', 'engine', 'webhooks']);
+  assert.deepEqual((await q('select name from server_jobs order by 1')).rows.map((x) => x.name), ['ai:inventory', 'approvals', 'engine', 'reports-nightly', 'webhooks']);
   // two ticks at once: one is skipped
   const [x, y] = await Promise.all([call('POST', '/jobs/tick', { h: cron }), call('POST', '/jobs/tick', { h: cron })]);
   assert.ok([x.j.skipped, y.j.skipped].filter(Boolean).length <= 1);

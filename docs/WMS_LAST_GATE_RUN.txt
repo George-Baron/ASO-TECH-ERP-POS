@@ -1,0 +1,28 @@
+WMS release gate, 2026-12-27T11:09Z, commit 14357ca
+PASS  server suites (api, wms, locations, inbound, mobile, picking, packing, replenish, counting, command, readiness, manufacturing engineering, planning and execution)
+PASS  migrations: build, run twice, roll back 020 to 001, rebuild
+PASS  phone page (scan.html)
+PASS  command centre page
+PASS  warehouse tools page
+PASS  manufacturing page
+PASS  shop-floor page
+PASS  report builder page
+PASS  branch type rules (warehouse has put-away, shop does not)
+PASS  stock overview (inventory, Overview tab)
+PASS  database growth (typed monthly tables, backfill, feed, summary, archive, restore)
+PASS  large reports page
+PASS  app split into js/ files (order, offline cache, no clashes, boots)
+PASS  row-level security probe (who can read, write, escalate)
+PASS  app-to-server connection (real gateway, real browser)
+PASS  approval inbox page (real gateway, real browser)
+PASS  stock (server) page (real gateway, real browser)
+PASS  purchasing (server) page (real gateway, real browser)
+PASS  accounting (server) page (real gateway, real browser)
+PASS  sign-in history and lock panel (real gateway, real browser)
+PASS  sync safety (remembered sync, retry, 24h warning, server check, auto roll-over)
+PASS  stock index stays correct when updated incrementally
+PASS  output escaping scan
+PASS  SQL hardening (search_path, anon allow-list)
+PASS  no secrets in tracked files
+PASS  app files (index.html and js/) unchanged since the baseline
+GATE: PASS

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Large reports</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1d2330;--mu:#667085;--card:#fff;--bd:#d5d9e2;--ac:#0b6b5c;--acf:#fff;--red:#b42318;--amb:#b54708;--ok:#067647}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e8ebf1;--mu:#98a2b3;--card:#1a1f28;--bd:#2f3646;--ac:#3fb8a2;--acf:#06201b;--red:#f97066;--amb:#fdb022;--ok:#47cd89}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:12px 16px 60px}h1{font-size:22px;margin:8px 0}h2{font-size:16px;margin:18px 0 8px}.mu{color:var(--mu);font-size:13px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-top:10px}
+button{padding:9px 14px;border:0;border-radius:8px;background:var(--ac);color:var(--acf);font:inherit;font-weight:700;cursor:pointer}button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd)}button:disabled{opacity:.5}
+input,select{padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;max-width:100%}label{display:block;margin-bottom:3px;font-weight:600;font-size:13px}
+.frm{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.err{color:var(--red);font-weight:600;margin-top:8px}.warn{color:var(--amb);font-size:13px;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left}th{color:var(--mu);font-size:12px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}tfoot td{font-weight:700}.tw{overflow-x:auto}
+.bars{display:flex;align-items:flex-end;gap:2px;height:110px;margin:8px 0}.bars i{flex:1;background:var(--ac);min-width:2px;border-radius:2px 2px 0 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+@media print{.noprint{display:none}}
+</style></head><body><main id="app"></main>
+<script src="config.js"></script>
+<script>
+(function(){
+'use strict';
+const C=window.ASO_CONFIG||{},SB=(C.url||'').replace(/\/$/,''),API=(C.wms||'').replace(/\/$/,''),app=document.getElementById('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sess={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+let token=sess.get('asoBrTok'),cat=null,res=null,msg='',busy=false,F={};
+const today=()=>new Date().toISOString().slice(0,10),ago=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+async function api(path,body,raw){
+  if(!API)throw new Error('This page is not set up: add the server address (wms) in config.js.');
+  const h={'content-type':'application/json'};if(token)h.authorization='Bearer '+token;
+  let r;try{r=await fetch(API+'/report/v1'+path,{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined})}catch(e){throw new Error('No connection to the server')}
+  if(r.status===401){sess.set('asoBrTok','');token='';cat=null;render();throw new Error('Please sign in again')}
+  if(raw&&r.ok)return r;let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error((j&&j.error)||'Request failed');return j}
+async function login(un,pw){const email=String(un).trim().toLowerCase()+'@'+(C.emailDomain||'aso-tech.app');
+  const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'content-type':'application/json',apikey:C.key},body:JSON.stringify({email,password:pw})});
+  const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error('Wrong username or password');token=j.access_token;sess.set('asoBrTok',token)}
+const fmt=(v,t)=>v==null?'':t==='text'?esc(v):Number(v).toLocaleString(undefined,t==='money'?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:2});
+function table(r){const cs=r.columns;return `<div class="tw"><table><thead><tr>${cs.map(c=>`<th class="${c.type==='text'?'':'n'}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${r.rows.map(x=>`<tr>${cs.map(c=>`<td class="${c.type==='text'?'':'n'}">${fmt(x[c.key],c.type)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${cs.length}" class="mu">No records in this period.</td></tr>`}</tbody>${r.total?`<tfoot><tr>${cs.map((c,i)=>`<td class="${c.type==='text'?'':'n'}">${i===0?'Total':r.total[c.key]!=null?fmt(r.total[c.key],c.type):''}</td>`).join('')}</tr></tfoot>`:''}</table></div>`}
+function bars(r){const c=r.columns.find(x=>x.type==='money'||x.type==='num');if(!c||r.rows.length<3||r.rows.length>120||r.report==='trial')return'';const v=r.rows.map(x=>Math.max(0,Number(x[c.key])||0)),m=Math.max(...v)||1;
+  return `<div class="bars" role="img" aria-label="${esc(c.label)} by ${esc(r.group||'row')}">${v.map((n,i)=>`<i style="height:${Math.max(2,n/m*100)}%" title="${esc(r.rows[i].k)}: ${n}"></i>`).join('')}</div><div class="mu">${esc(c.label)}, ${esc(r.rows[0].k)} to ${esc(r.rows[r.rows.length-1].k)}</div>`}
+function render(){
+  if(!token){app.innerHTML=`<h1>Large reports</h1><div class="card"><form id="lf" class="frm"><div><label for="u">Username</label><input id="u" autocomplete="username"></div><div><label for="p">Password</label><input id="p" type="password" autocomplete="current-password"></div><button>Sign in</button></form>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}</div>`;
+    document.getElementById('lf').onsubmit=async e=>{e.preventDefault();msg='';try{await login(u.value,p.value);await init()}catch(x){msg=x.message;render()}};return}
+  if(!cat){app.innerHTML=`<h1>Large reports</h1><p class="mu">Loading…</p>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}`;return}
+  const st=cat.status||{},def=cat.reports.find(x=>x.id===F.report)||cat.reports[0];F.report=def.id;
+  const all=cat.branch==='ALL';
+  app.innerHTML=`<div class="row"><h1>Large reports</h1><button class="sec noprint" id="out">Sign out</button></div>
+  <p class="mu">Answered by the database, so it stays fast with millions of records. ${st.ready?(st.summary_ready?'Summary is up to '+esc(st.summary_upto)+'.':'The summary is not built yet, so reports will be slower.'):'The database is not ready for large reports yet.'} ${all?'You can see every branch.':'You see branch '+esc(cat.branch)+' only.'}</p>
+  <div class="card noprint"><div class="frm">
+   <div><label for="rp">Report</label><select id="rp">${cat.reports.map(x=>`<option value="${x.id}"${x.id===def.id?' selected':''}>${esc(x.title)}</option>`).join('')}</select></div>
+   <div><label for="fr">From</label><input id="fr" type="date" value="${esc(F.from)}"></div><div><label for="to">To</label><input id="to" type="date" value="${esc(F.to)}"></div>
+   ${def.group.length?`<div><label for="gp">Group by</label><select id="gp">${def.group.map(g=>`<option${g===F.group?' selected':''}>${g}</option>`).join('')}</select></div>`:''}
+   ${all?`<div><label for="br">Branch</label><input id="br" size="8" placeholder="all" value="${esc(F.branch||'')}"></div>`:''}
+   ${def.id==='product_history'?`<div><label for="pr">Product ID</label><input id="pr" value="${esc(F.product||'')}"></div>`:''}
+   ${def.id==='moves'?`<div><label for="ty">Type (optional)</label><input id="ty" size="8" value="${esc(F.type||'')}"></div>`:''}
+   ${def.id==='top_products'?`<div><label for="lm">Top</label><input id="lm" type="number" min="1" max="500" value="${esc(F.limit||20)}" style="width:80px"></div>`:''}
+   <button id="go"${busy?' disabled':''}>${busy?'Running…':'Run report'}</button></div>
+   <p class="mu">${esc(def.text)}</p>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}</div>
+  ${res?`<div class="card"><div class="row"><h2 style="margin:0">${esc(res.title)}, ${esc(res.from)} to ${esc(res.to)}${res.branch!=='ALL'?' ('+esc(res.branch)+')':''}</h2><span class="noprint"><button class="sec" id="csv">Download CSV</button> <button class="sec" id="prt">Print</button></span></div>
+   ${(res.warnings||[]).map(w=>`<div class="warn">${esc(w)}</div>`).join('')}${bars(res)}${table(res)}<p class="mu">${res.meta.rows} row(s), made ${esc(res.meta.generated_at.slice(0,16).replace('T',' '))} UTC.</p></div>`:''}`;
+  const g=id=>document.getElementById(id),keep=()=>{F.from=g('fr').value;F.to=g('to').value;if(g('gp'))F.group=g('gp').value;if(g('br'))F.branch=g('br').value.trim();if(g('pr'))F.product=g('pr').value.trim();if(g('ty'))F.type=g('ty').value.trim();if(g('lm'))F.limit=g('lm').value};
+  g('rp').onchange=()=>{keep();F.report=g('rp').value;F.group='';res=null;msg='';render()};
+  g('out').onclick=()=>{sess.set('asoBrTok','');token='';cat=null;res=null;render()};
+  const body=()=>{keep();return {report:F.report,from:F.from,to:F.to,group:F.group||undefined,branch:F.branch||undefined,product:F.product||undefined,type:F.type||undefined,limit:F.limit?+F.limit:undefined}};
+  g('go').onclick=async()=>{const b=body();busy=true;msg='';render();try{res=await api('/run',b)}catch(e){msg=e.message;res=null}busy=false;render()};
+  if(g('csv'))g('csv').onclick=async()=>{try{const r=await api('/run',Object.assign(body(),{format:'csv'}),true),bl=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=res.report+'-'+res.from+'-'+res.to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch(e){msg=e.message;render()}};
+  if(g('prt'))g('prt').onclick=()=>window.print();
+}
+async function init(){try{cat=await api('/catalog');F={report:cat.reports[0]&&cat.reports[0].id,from:ago(29),to:today(),group:'',branch:'',limit:20};msg=''}catch(e){msg=e.message;cat=null;if(!token)msg=msg}render()}
+if(token)init();else render();
+})();
+</script></body></html>

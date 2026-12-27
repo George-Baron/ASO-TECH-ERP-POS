@@ -157,3 +157,5 @@ Nothing here is based on how a screen looks. Each "Working" line was exercised b
 Still open from the brief: a server-side layer for very large data, and a central stock reservation that works without a connection.
 
 | Render server (API, webhooks, AI planners, engine) | `render-server/` | Built, tested locally (13 tests). Not run on a real Render account. |
+
+| Roles and restrictions (16 roles) | `ROLES` in index.html, `supabase_roles.sql` | Built, tested locally. Not tested on a live project. |

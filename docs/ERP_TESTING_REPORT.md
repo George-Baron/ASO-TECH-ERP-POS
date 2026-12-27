@@ -68,3 +68,6 @@ Method: the app is opened in a headless Chromium browser with the network blocke
 
 ## Render server (local only)
 `node --test render-server/test/server.test.mjs` runs against a local Postgres built from the project SQL: 13 tests pass. They cover: lib copy identical to the Edge Function copy; cron secret; API key auth, collection scope, blocked HR data, ledger never written, rate limit; webhook signature, retry and backoff, private address refusal; engine levels, dedupe, escalation, nothing written to journals or moves; AI levels 0-4, rejection of invented ids and oversized quantities, daily cap, model-error handling; tick scheduling and locking. **Not run** on a real Render, Supabase or Anthropic account.
+
+## Roles (local only)
+`tests/sql_roles_test.sh`: 106 database checks pass (every role may write only its own record types; HR records readable only by admin, manager and HR officer). Browser test: 30 checks pass (menus, home screens, blocked pages and actions, cashier completes a sale, auditor cannot sell, cost column hidden, role guide in Settings). Not tested on a live Supabase project with real users.
