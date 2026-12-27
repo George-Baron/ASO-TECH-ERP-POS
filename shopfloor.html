@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shop floor</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1d2330;--mu:#667085;--card:#fff;--bd:#d5d9e2;--ac:#0b4f8a;--acf:#fff;--red:#b42318;--amb:#b54708;--ok:#067647}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e8ebf1;--mu:#98a2b3;--card:#1a1f28;--bd:#2f3646;--ac:#5aa9f0;--acf:#06182b;--red:#f97066;--amb:#fdb022;--ok:#47cd89}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:12px 16px 60px}h1{font-size:22px;margin:8px 0}h2{font-size:16px;margin:20px 0 8px}.mu{color:var(--mu);font-size:13px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-top:8px}
+button{padding:8px 13px;border:0;border-radius:8px;background:var(--ac);color:var(--acf);font:inherit;font-weight:700;cursor:pointer}button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd)}button:disabled{opacity:.5}
+input,select,textarea{padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;max-width:100%}label{display:block;margin-top:8px;font-weight:600;font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.tabs button{background:transparent;color:var(--fg);border:1px solid var(--bd)}.tabs button.on{background:var(--ac);color:var(--acf)}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd);font-size:14px;vertical-align:top}th{font-size:12px;color:var(--mu)}
+.st{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--bd)}.st.approved,.st.implemented{color:var(--ok);border-color:var(--ok)}.st.submitted{color:var(--amb);border-color:var(--amb)}.st.rejected{color:var(--red);border-color:var(--red)}
+.err{color:var(--red);font-weight:600;margin-top:8px}.good{color:var(--ok);font-weight:600;margin-top:8px}.acts{display:flex;gap:8px;flex-wrap:wrap}.frm{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.frm>div{display:flex;flex-direction:column}
+</style></head><body><main id="app"></main>
+<script src="config.js"></script>
+<script>
+(function(){
+'use strict';
+const C=window.ASO_CONFIG||{},SB=(C.url||'').replace(/\/$/,''),API=(C.wms||'').replace(/\/$/,''),app=document.getElementById('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sess={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+const uid=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return'c'+[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const num=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:4});
+let token=sess.get('asoFloorTok'),branch=sess.get('asoFloorBranch'),user=null,orders=[],od=null,dts=[],wcs=[],msg='',ok='',pending=false;
+async function api(method,path,body,key){
+  if(!API)throw new Error('This page is not set up: add the server address (wms) in config.js.');
+  const h={'content-type':'application/json'};if(token)h.authorization='Bearer '+token;if(branch)h['x-branch']=branch;if(key)h['idempotency-key']=key;
+  let r;try{r=await fetch(API+'/mfg/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined})}catch(e){throw new Error('No connection to the server. Nothing was saved.')}
+  let j=null;try{j=await r.json()}catch(e){}
+  if(r.status===401){sess.set('asoFloorTok','');token='';user=null;render();throw new Error('Please sign in again')}
+  if(!r.ok)throw new Error((j&&j.error)||'Request failed');return j}
+async function login(un,pw){const email=String(un).trim().toLowerCase()+'@'+(C.emailDomain||'aso-tech.app');
+  const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'content-type':'application/json',apikey:C.key},body:JSON.stringify({email,password:pw})});
+  const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error('Wrong username or password');token=j.access_token;sess.set('asoFloorTok',token)}
+const can=p=>user&&user.perms.includes(p);
+const st=s=>`<span class="st ${esc(s)}">${esc(s)}</span>`;
+const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
+async function load(){try{if(!user)user=await api('GET','/me');const all=await api('GET','/orders');orders=all.filter(o=>o.status==='released'||o.status==='in_progress');
+  dts=(await api('GET','/downtime')).filter(d=>!d.end_at);wcs=await api('GET','/workcentres');if(od)od=await api('GET','/orders/'+encodeURIComponent(od.order.id))}catch(e){msg=e.message}render()}
+function render(){
+  if(!SB||!C.key){app.innerHTML='<h1>Shop floor</h1><div class="card">This page is not set up yet (config.js).</div>';return}
+  if(!token){app.innerHTML=`<h1>Shop floor</h1><form class="card" id="lf"><label for="un">Username</label><input id="un" autocomplete="username"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"><label for="br">Branch ID (head office only)</label><input id="br" value="${esc(branch)}"><p><button>Sign in</button></p>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}</form>`;
+    document.getElementById('lf').onsubmit=async e=>{e.preventDefault();msg='';branch=val('br');sess.set('asoFloorBranch',branch);try{await login(val('un'),document.getElementById('pw').value);await load()}catch(x){msg=x.message;render()}};return}
+  if(!user){app.innerHTML='<h1>Shop floor</h1><p class="mu">Loading…</p>'+(msg?`<div class="err" role="alert">${esc(msg)}</div>`:'');return}
+  let h=`<div class="row"><h1>Shop floor</h1><div class="acts"><button class="sec" data-a="refresh">Refresh</button><button class="sec" data-a="out">Sign out</button></div></div>`+(msg?`<div class="err" role="alert">${esc(msg)}</div>`:'')+(ok?`<div class="good">${esc(ok)}</div>`:'');
+  if(!can('mfg.floor'))h+='<div class="card">Your role can look at orders but not report work.</div>';
+  if(od){const o=od.order;h+=`<p><button class="sec" data-a="back">← Orders</button></p><h2>${esc(o.no)} · ${esc(o.product_name||o.product_id)} ${st(o.status)}</h2><div class="card">Make ${esc(num(o.qty))}, made so far ${esc(num(o.received_qty))}</div>`;
+    h+=od.ops.map(p=>`<div class="card"><div class="row"><b>${esc(p.seq)} · ${esc(p.name)}</b>${st(p.status)}</div><div class="mu">${esc(p.workcentre)} · good ${esc(num(p.good_qty))} · hours ${esc(num(p.hours))}</div>`+(!can('mfg.floor')?'':p.outside?'<p class="mu">Outside work: the office sends and receives this one.</p>':p.status==='pending'?`<p><button data-a="start" data-id="${esc(p.seq)}">Start</button></p>`:p.status==='in_progress'?`<div class="frm"><div><label for="g${esc(p.seq)}">Good made</label><input id="g${esc(p.seq)}" type="number" inputmode="decimal" step="any"></div><div><label for="h${esc(p.seq)}">Hours</label><input id="h${esc(p.seq)}" type="number" inputmode="decimal" step="any"></div><div><label for="s${esc(p.seq)}">Scrap</label><input id="s${esc(p.seq)}" type="number" inputmode="decimal" step="any" value="0"></div></div><p><button data-a="report" data-id="${esc(p.seq)}">Save report</button> <button class="sec" data-a="finish" data-id="${esc(p.seq)}">Finish operation</button></p>`:'')+'</div>').join('');
+  }else{
+    h+='<h2>Open orders</h2>'+(orders.length?orders.map(o=>`<div class="card row"><span><b>${esc(o.no)}</b> ${esc(o.product_name||o.product_id)} · ${esc(num(o.qty))} · due ${esc(String(o.due).slice(0,10))}</span><button data-a="open" data-id="${esc(o.id)}">Open</button></div>`).join(''):'<p class="mu">No released orders.</p>');
+    if(can('mfg.floor')){h+='<h2>Stoppages</h2>'+dts.map(d=>`<div class="card row"><span><b>${esc((wcs.find(w=>w.id===d.workcentre_id)||{}).code||'')}</b> ${esc(d.kind)}: ${esc(d.reason)}</span><button data-a="dend" data-id="${esc(d.id)}">Back running</button></div>`).join('')+
+      `<div class="card"><div class="frm"><div><label for="d_w">Work centre</label><select id="d_w">${wcs.map(w=>`<option value="${esc(w.id)}">${esc(w.code)} ${esc(w.name)}</option>`).join('')}</select></div><div><label for="d_k">Kind</label><select id="d_k"><option>unplanned</option><option>planned</option></select></div><div><label for="d_r">What happened</label><input id="d_r"></div><button data-a="dstart">Report a stoppage</button></div></div>`}}
+  app.innerHTML=h;app.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a,b.dataset))}
+async function act(a,d){if(pending)return;pending=true;msg='';ok='';
+  try{const o=od&&od.order.id,p='/orders/'+encodeURIComponent(o||'');
+    if(a==='refresh'){}else if(a==='out'){sess.set('asoFloorTok','');token='';user=null;od=null}
+    else if(a==='back')od=null;
+    else if(a==='open')od=await api('GET','/orders/'+encodeURIComponent(d.id));
+    else if(a==='start'){await api('POST',p+'/ops/'+d.id+'/start',{});ok='Started.'}
+    else if(a==='report'){const g=val('g'+d.id),h=val('h'+d.id);if(!(+h>0)&&!(+g>0))throw new Error('Enter what was made or the hours.');await api('POST',p+'/ops/'+d.id+'/report',{good:+g||0,hours:+h||0,scrap:+val('s'+d.id)||0},uid());ok='Saved.'}
+    else if(a==='finish'){await api('POST',p+'/ops/'+d.id+'/finish',{});ok='Operation finished.'}
+    else if(a==='dstart'){if(!val('d_r'))throw new Error('Say what happened.');await api('POST','/downtime/start',{workcentre:val('d_w'),kind:val('d_k'),reason:val('d_r')});ok='Stoppage recorded.'}
+    else if(a==='dend'){await api('POST','/downtime/'+encodeURIComponent(d.id)+'/end',{});ok='Back running.'}
+    if(token)await load()}catch(e){msg=e.message}pending=false;render()}
+if(token)load();else render();
+})();
+</script></body></html>

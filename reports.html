@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Report builder</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1d2330;--mu:#667085;--card:#fff;--bd:#d5d9e2;--ac:#0b5cad;--acf:#fff;--red:#b42318;--ok:#067647}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e8ebf1;--mu:#98a2b3;--card:#1a1f28;--bd:#2f3646;--ac:#5aa9f0;--acf:#07192b;--red:#f97066;--ok:#47cd89}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:12px 16px 60px}h1{font-size:22px;margin:8px 0}h2{font-size:16px;margin:20px 0 8px}.mu{color:var(--mu);font-size:13px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-top:8px}
+button{padding:9px 14px;border:0;border-radius:8px;background:var(--ac);color:var(--acf);font:inherit;font-weight:700;cursor:pointer}button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd)}button.x{padding:6px 10px}
+input,select,textarea{padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;max-width:100%}label{display:block;margin-top:8px;font-weight:600;font-size:13px}
+.frm{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.frm>div{min-width:140px}.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.err{color:var(--red);font-weight:600;margin-top:8px}.good{color:var(--ok);font-weight:600;margin-top:8px}.line{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}th{color:var(--mu);font-size:12px}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.bl{display:grid;grid-template-columns:minmax(80px,220px) 1fr 90px;gap:8px;align-items:center;margin:3px 0;font-size:13px}.bt{background:var(--bd);border-radius:99px;height:10px;overflow:hidden}.bf{background:var(--ac);height:100%}
+</style></head><body><main id="app"></main>
+<script src="config.js"></script>
+<script>
+(function(){
+'use strict';
+const C=window.ASO_CONFIG||{},SB=(C.url||'').replace(/\/$/,''),app=document.getElementById('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sess={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+const store={get(){try{return JSON.parse(localStorage.getItem('asoSavedReports')||'[]')}catch(e){return[]}},set(v){try{localStorage.setItem('asoSavedReports',JSON.stringify(v));return true}catch(e){return false}}};
+// Only these record types can be reported on. Users, audit trail, settings and sessions are never offered.
+const SOURCES=[['sales','Sales (POS)'],['po','Purchase orders'],['products','Products'],['partners','Customers and suppliers'],['moves','Stock movements'],['journals','Journals'],['bills','Bills and expenses'],['invoices','Invoices'],['payments','Payments'],['dos','Delivery orders'],['returns','Returns'],['lots','Lots'],['counts','Stock counts'],['xfers','Branch transfers'],['quotes','Quotations'],['tasks','Tasks']];
+const LOOK=['products','partners','branches','accounts','locations'];
+const OPS=[['=','is'],['!=','is not'],['contains','contains'],['>','more than'],['>=','at least'],['<','less than'],['<=','at most'],['empty','is empty'],['notempty','is not empty']];
+const FNS=[['count','Count'],['sum','Total'],['avg','Average'],['min','Smallest'],['max','Largest']];
+const CAP=100000,PAGE=1000;
+let token=sess.get('asoRepTok'),rows=null,fields=[],arrays=[],names={},busy=false,msg='',ok='',out=null;
+let Q={coll:'sales',explode:'',filters:[],group:'',bucket:'exact',aggs:[{fn:'sum',f:''}],cols:[],sort:'',desc:true,limit:200,names:true};
+const num=v=>v===''||v==null||typeof v==='boolean'?NaN:Number(v);
+const fmt=n=>typeof n==='number'?Number(n.toLocaleString('en',{maximumFractionDigits:2,useGrouping:false})):n;
+async function login(un,pw){const email=String(un).trim().toLowerCase()+'@'+(C.emailDomain||'aso-tech.app');
+  const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'content-type':'application/json',apikey:C.key},body:JSON.stringify({email,password:pw})});
+  const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error('Wrong username or password');token=j.access_token;sess.set('asoRepTok',token)}
+async function fetchColl(coll,onPage){const all=[];for(let off=0;off<CAP;off+=PAGE){
+  const u=SB+'/rest/v1/records?select=id,data,branch_id&coll=eq.'+encodeURIComponent(coll)+'&order=id.asc&limit='+PAGE+'&offset='+off;
+  let r;try{r=await fetch(u,{headers:{apikey:C.key,authorization:'Bearer '+token}})}catch(e){throw new Error('No connection')}
+  if(r.status===401){sess.set('asoRepTok','');token='';render();throw new Error('Please sign in again')}
+  if(!r.ok)throw new Error('Could not read '+coll+' ('+r.status+')');const j=await r.json();j.forEach(x=>all.push(x));if(onPage)onPage(all.length);if(j.length<PAGE)return{rows:all,capped:false}}
+  return{rows:all,capped:true}}
+// ---- engine (pure, tested in the browser test) ----
+function flatten(rec,explode){const d=rec.data||{},base={id:rec.id,branch:rec.branch_id||d.branchId||''};
+  const put=(o,k,v)=>{if(v==null||typeof v!=='object')o[k]=v;else if(!Array.isArray(v)){Object.keys(v).slice(0,40).forEach(x=>{const w=v[x];if(w==null||typeof w!=='object')o[k+'.'+x]=w})}};
+  Object.keys(d).forEach(k=>{const v=d[k];if(Array.isArray(v)){if(k!==explode)base[k+' (count)']=v.length}else put(base,k,v)});
+  if(explode&&Array.isArray(d[explode])&&d[explode].length)return d[explode].map(e=>{const o=Object.assign({},base);if(e&&typeof e==='object')Object.keys(e).slice(0,40).forEach(x=>{const w=e[x];if(w==null||typeof w!=='object')o[explode+'.'+x]=w});else o[explode]=e;return o});
+  return explode?[]:[base]}
+function discover(recs){const f=new Set(['id','branch']),a=new Set();recs.slice(0,300).forEach(r=>{const d=r.data||{};Object.keys(d).forEach(k=>{const v=d[k];if(Array.isArray(v))a.add(k);else if(v==null||typeof v!=='object')f.add(k);else Object.keys(v).slice(0,40).forEach(x=>{const w=v[x];if(w==null||typeof w!=='object')f.add(k+'.'+x)})})});return{f:[...f],a:[...a]}}
+function test(v,op,x){if(op==='empty')return v==null||v==='';if(op==='notempty')return!(v==null||v==='');
+  const nv=num(v),nx=num(x),both=!isNaN(nv)&&!isNaN(nx)&&String(x).trim()!=='';
+  if(op==='contains')return String(v==null?'':v).toLowerCase().includes(String(x).toLowerCase());
+  const a=both?nv:String(v==null?'':v),b=both?nx:String(x);
+  return op==='='?a===b:op==='!='?a!==b:op==='>'?a>b:op==='>='?a>=b:op==='<'?a<b:op==='<='?a<=b:false}
+function run(recs,q,nm){let R=[];recs.forEach(r=>flatten(r,q.explode).forEach(x=>R.push(x)));
+  R=R.filter(r=>q.filters.every(f=>!f.f||test(r[f.f],f.op,f.v)));
+  const show=(f,v)=>q.names&&v!=null&&nm[v]!=null&&f!=='id'?nm[v]:v;
+  if(q.group){const g={};R.forEach(r=>{let k=r[q.group];if(q.bucket==='month'&&k)k=String(k).slice(0,7);k=k==null||k===''?'(blank)':String(k);(g[k]=g[k]||[]).push(r)});
+    const aggs=q.aggs.filter(a=>a.fn==='count'||a.f);const cols=[q.group].concat(aggs.map(a=>a.fn==='count'?'Count':({sum:'Total',avg:'Average',min:'Smallest',max:'Largest'})[a.fn]+' of '+a.f));
+    let T=Object.keys(g).map(k=>{const row={};row[cols[0]]=q.bucket==='month'?k:show(q.group,k);aggs.forEach((a,i)=>{const L=g[k];let v;if(a.fn==='count')v=L.length;else{const n=L.map(r=>num(r[a.f])).filter(x=>!isNaN(x));v=!n.length?0:a.fn==='sum'?n.reduce((s,x)=>s+x,0):a.fn==='avg'?n.reduce((s,x)=>s+x,0)/n.length:a.fn==='min'?Math.min(...n):Math.max(...n)}row[cols[i+1]]=Math.round(v*100)/100});return row});
+    const sk=q.sort&&cols.includes(q.sort)?q.sort:(cols[1]||cols[0]);T.sort((a,b)=>{const x=a[sk],y=b[sk];const c=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y));return q.desc?-c:c});
+    return{cols,rows:T.slice(0,q.limit),total:T.length,matched:R.length}}
+  const cols=q.cols.length?q.cols:Object.keys(R[0]||{}).slice(0,10);
+  if(q.sort&&cols.length){R.sort((a,b)=>{const x=a[q.sort],y=b[q.sort],nx=num(x),ny=num(y);const c=!isNaN(nx)&&!isNaN(ny)?nx-ny:String(x==null?'':x).localeCompare(String(y==null?'':y));return q.desc?-c:c})}
+  return{cols,rows:R.slice(0,q.limit).map(r=>{const o={};cols.forEach(c=>o[c]=show(c,r[c]));return o}),total:R.length,matched:R.length}}
+const csvCell=v=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function opts(list,sel,blank){return(blank?`<option value="">${esc(blank)}</option>`:'')+list.map(x=>{const v=Array.isArray(x)?x[0]:x,l=Array.isArray(x)?x[1]:x;return`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`}).join('')}
+const numFields=()=>fields.filter(f=>rows&&rows.slice(0,200).some(r=>{const v=(flatten(r,Q.explode)[0]||{})[f];return!isNaN(num(v))}));
+const PRESETS=[['Sales by month',{coll:'sales',explode:'',filters:[],group:'date',bucket:'month',aggs:[{fn:'count',f:''},{fn:'sum',f:'total'}],cols:[],sort:'date',desc:false,limit:200,names:true}],
+ ['Top products sold',{coll:'sales',explode:'lines',filters:[],group:'lines.p',bucket:'exact',aggs:[{fn:'sum',f:'lines.q'},{fn:'sum',f:'lines.net'}],cols:[],sort:'',desc:true,limit:25,names:true}],
+ ['Sales by customer',{coll:'sales',explode:'',filters:[],group:'custId',bucket:'exact',aggs:[{fn:'count',f:''},{fn:'sum',f:'total'}],cols:[],sort:'',desc:true,limit:25,names:true}],
+ ['Purchase orders by supplier',{coll:'po',explode:'',filters:[],group:'supId',bucket:'exact',aggs:[{fn:'count',f:''}],cols:[],sort:'',desc:true,limit:50,names:true}]];
+function render(){
+  if(!SB||!C.key){app.innerHTML='<h1>Report builder</h1><div class="card">This page is not set up yet (config.js).</div>';return}
+  if(!token){app.innerHTML=`<h1>Report builder</h1><form class="card" id="lf"><label for="un">Username</label><input id="un" autocomplete="username"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"><p><button>Sign in</button></p>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}</form>`;
+    document.getElementById('lf').onsubmit=async e=>{e.preventDefault();msg='';try{await login(document.getElementById('un').value,document.getElementById('pw').value);msg='';render()}catch(x){msg=x.message;render()}};return}
+  const saved=store.get(),numF=numFields();
+  let h=`<div class="bar"><h1>Report builder</h1><div class="line"><button class="sec" data-a="out">Sign out</button></div></div><p class="mu">Read only. It shows what your own sign-in is allowed to see and never changes any record.</p>`;
+  h+=`<div class="card"><div class="frm"><div><label for="q_coll">What to report on</label><select id="q_coll">${opts(SOURCES,Q.coll)}</select></div><div><button data-a="load"${busy?' disabled':''}>${rows?'Reload data':'Load data'}</button></div>${PRESETS.length?`<div><label for="q_pre">Start from</label><select id="q_pre">${opts(PRESETS.map((p,i)=>[i,p[0]]),'','Choose a ready-made report')}</select></div>`:''}${saved.length?`<div><label for="q_sav">Saved on this device</label><select id="q_sav">${opts(saved.map((s,i)=>[i,s.name]),'','Choose a saved report')}</select></div>`:''}</div>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}${ok?`<div class="good">${esc(ok)}</div>`:''}</div>`;
+  if(!rows){app.innerHTML=h+'<p class="mu">Press Load data to begin.</p>';bind();return}
+  h+=`<p class="mu">${esc(rows.length)} record(s) loaded${rows.capped?' (limit reached, older records are not included)':''}.</p>`;
+  h+=`<h2>1. Filters</h2><div class="card">${Q.filters.map((f,i)=>`<div class="line"><select data-f="${i}" data-k="f" aria-label="Field">${opts(fields,f.f,'Choose a field')}</select><select data-f="${i}" data-k="op" aria-label="Condition">${opts(OPS,f.op)}</select>${f.op==='empty'||f.op==='notempty'?'':`<input data-f="${i}" data-k="v" value="${esc(f.v)}" aria-label="Value">`}<button class="sec x" data-a="delf" data-i="${i}">Remove</button></div>`).join('')}<p><button class="sec" data-a="addf">+ Add a filter</button></p>${arrays.length?`<label for="q_ex">Look inside (one row per item)</label><select id="q_ex">${opts(arrays,Q.explode,'Do not, one row per record')}</select>`:''}</div>`;
+  h+=`<h2>2. Group and total</h2><div class="card"><div class="frm"><div><label for="q_grp">Group by</label><select id="q_grp">${opts(fields,Q.group,'No grouping (list the records)')}</select></div><div><label for="q_bk">Group dates by</label><select id="q_bk">${opts([['exact','Exact value'],['month','Month']],Q.bucket)}</select></div></div>`;
+  if(Q.group)h+=Q.aggs.map((a,i)=>`<div class="line"><select data-g="${i}" data-k="fn" aria-label="Calculation">${opts(FNS,a.fn)}</select>${a.fn==='count'?'':`<select data-g="${i}" data-k="f" aria-label="Of which field">${opts(numF,a.f,'Of which field')}</select>`}<button class="sec x" data-a="delg" data-i="${i}">Remove</button></div>`).join('')+'<p><button class="sec" data-a="addg">+ Add a total</button></p>';
+  else h+=`<label for="q_cols">Columns to show (hold Ctrl or Cmd for several; none means the first ten)</label><select id="q_cols" multiple size="6">${fields.map(f=>`<option value="${esc(f)}"${Q.cols.includes(f)?' selected':''}>${esc(f)}</option>`).join('')}</select>`;
+  h+=`<div class="frm"><div><label for="q_sort">Sort by</label><select id="q_sort">${opts(Q.group?(out?out.cols:[]):fields,Q.sort,'Default')}</select></div><div><label for="q_dsc">Order</label><select id="q_dsc">${opts([['1','Highest first'],['0','Lowest first']],Q.desc?'1':'0')}</select></div><div><label for="q_lim">Rows to show</label><input id="q_lim" type="number" min="1" max="5000" value="${esc(Q.limit)}"></div><div><label><input id="q_nm" type="checkbox"${Q.names?' checked':''}> Show names instead of codes</label></div></div></div>`;
+  h+=`<p class="line"><button data-a="go">Run report</button><button class="sec" data-a="csv"${out?'':' disabled'}>Download CSV</button><button class="sec" data-a="save"${out?'':' disabled'}>Save this report</button><button class="sec" data-a="exp">Export saved reports</button><button class="sec" data-a="imp">Import</button></p><div id="io"></div>`;
+  if(out){h+=`<h2>Result</h2><p class="mu">${esc(out.matched)} matching row(s)${Q.group?', '+esc(out.total)+' group(s)':''}. Showing ${esc(out.rows.length)}.</p>`;
+    if(Q.group&&out.cols.length>1){const k=out.cols[1],mx=Math.max(1,...out.rows.map(r=>Math.abs(r[k])||0));h+=`<div class="card" aria-label="Chart">${out.rows.slice(0,20).map(r=>`<div class="bl"><span>${esc(r[out.cols[0]])}</span><span class="bt"><span class="bf" style="display:block;width:${Math.max(1,Math.round(Math.abs(r[k])/mx*100))}%"></span></span><b>${esc(fmt(r[k]))}</b></div>`).join('')}<div class="mu">${esc(k)}</div></div>`}
+    h+=`<div class="tw card"><table><thead><tr>${out.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${out.rows.map(r=>`<tr>${out.cols.map(c=>`<td${typeof r[c]==='number'?' class="n"':''}>${esc(typeof r[c]==='number'?fmt(r[c]):r[c])}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${out.cols.length||1}" class="mu">Nothing matches.</td></tr>`}</tbody></table></div>`}
+  app.innerHTML=h;bind()}
+function bind(){
+  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>ACT[b.dataset.a](+b.dataset.i));
+  const on=(id,fn)=>{const e=document.getElementById(id);if(e)e.onchange=fn};
+  on('q_coll',e=>{Q.coll=e.target.value;rows=null;out=null;Q.filters=[];Q.group='';Q.explode='';Q.cols=[];Q.sort='';Q.aggs=[{fn:'sum',f:''}];ok='';render()});
+  on('q_ex',e=>{Q.explode=e.target.value;recompute();out=null;render()});
+  on('q_grp',e=>{Q.group=e.target.value;Q.sort='';out=null;render()});on('q_bk',e=>{Q.bucket=e.target.value});
+  on('q_cols',e=>{Q.cols=[...e.target.selectedOptions].map(o=>o.value)});on('q_sort',e=>{Q.sort=e.target.value});on('q_dsc',e=>{Q.desc=e.target.value==='1'});
+  on('q_lim',e=>{Q.limit=Math.min(5000,Math.max(1,+e.target.value||200))});on('q_nm',e=>{Q.names=e.target.checked});
+  on('q_pre',e=>{if(e.target.value==='')return;applyDef(PRESETS[+e.target.value][1])});on('q_sav',e=>{if(e.target.value==='')return;applyDef(store.get()[+e.target.value].q)});
+  app.querySelectorAll('[data-f]').forEach(e=>e.onchange=()=>{Q.filters[+e.dataset.f][e.dataset.k]=e.value;if(e.dataset.k==='op')render()});
+  app.querySelectorAll('[data-g]').forEach(e=>e.onchange=()=>{Q.aggs[+e.dataset.g][e.dataset.k]=e.value;if(e.dataset.k==='fn')render()})}
+function recompute(){const d=discover(rows);const ex=Q.explode;fields=[];arrays=d.a;const set=new Set(d.f);
+  if(ex&&rows.length){rows.slice(0,300).forEach(r=>flatten(r,ex).slice(0,3).forEach(o=>Object.keys(o).forEach(k=>set.add(k))))}
+  d.a.forEach(a=>{if(a!==ex)set.add(a+' (count)')});fields=[...set]}
+function applyDef(def){if(def.coll!==Q.coll){Q=JSON.parse(JSON.stringify(def));rows=null;out=null;ok='Report loaded. Press Load data, then Run report.';load().then(()=>{Q=JSON.parse(JSON.stringify(def));recompute();doRun()})}
+  else{Q=JSON.parse(JSON.stringify(def));recompute();doRun()}}
+function doRun(){msg='';try{out=run(rows,Q,names);ok=''}catch(e){msg='Could not run this report'}render()}
+async function load(){busy=true;msg='';ok='';render();try{const r=await fetchColl(Q.coll);rows=r.rows;rows.capped=r.capped;
+  for(const l of LOOK){if(names[l+'_done'])continue;try{const x=await fetchColl(l);x.rows.forEach(y=>{const n=(y.data||{}).name;if(n&&names[y.id]==null)names[y.id]=n});names[l+'_done']=1}catch(e){}}
+  recompute()}catch(e){msg=e.message;rows=null}busy=false;render()}
+const dl=(name,text,type)=>{const b=new Blob(['\ufeff'+text],{type}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+const ACT={
+ out(){sess.set('asoRepTok','');token='';rows=null;out=null;names={};render()},load,
+ addf(){Q.filters.push({f:'',op:'=',v:''});render()},delf(i){Q.filters.splice(i,1);render()},
+ addg(){Q.aggs.push({fn:'sum',f:''});render()},delg(i){Q.aggs.splice(i,1);render()},
+ go(){doRun()},
+ csv(){if(!out)return;const t=[out.cols.map(csvCell).join(',')].concat(out.rows.map(r=>out.cols.map(c=>csvCell(r[c])).join(','))).join('\r\n');dl('report_'+Q.coll+'.csv',t,'text/csv')},
+ save(){const n=prompt('Name this report');if(!n||!n.trim())return;const s=store.get().filter(x=>x.name!==n.trim());s.push({name:n.trim().slice(0,80),q:Q});ok=store.set(s)?'Saved on this device. Use Export to move it to another one.':'';msg=ok?'':'This browser would not save it. Use Export instead.';render()},
+ exp(){const s=JSON.stringify(store.get(),null,1);document.getElementById('io').innerHTML=`<div class="card"><label for="iot">Copy this text to keep or share your saved reports</label><textarea id="iot" rows="6" style="width:100%" readonly>${esc(s)}</textarea></div>`},
+ imp(){document.getElementById('io').innerHTML=`<div class="card"><label for="iot">Paste exported reports here</label><textarea id="iot" rows="6" style="width:100%"></textarea><p><button data-a="imp2">Add them</button></p></div>`;app.querySelector('[data-a=imp2]').onclick=ACT.imp2},
+ imp2(){try{const a=JSON.parse(document.getElementById('iot').value);if(!Array.isArray(a))throw 0;const s=store.get();let n=0;a.forEach(x=>{if(x&&typeof x.name==='string'&&x.q&&typeof x.q==='object'&&SOURCES.some(z=>z[0]===x.q.coll)&&Array.isArray(x.q.filters)&&Array.isArray(x.q.aggs)){const q=x.q;s.push({name:x.name.slice(0,80),q:{coll:q.coll,explode:String(q.explode||''),filters:q.filters.slice(0,10).map(f=>({f:String(f.f||''),op:OPS.some(o=>o[0]===f.op)?f.op:'=',v:String(f.v==null?'':f.v)})),group:String(q.group||''),bucket:q.bucket==='month'?'month':'exact',aggs:q.aggs.slice(0,6).map(g=>({fn:FNS.some(o=>o[0]===g.fn)?g.fn:'count',f:String(g.f||'')})),cols:(Array.isArray(q.cols)?q.cols:[]).slice(0,40).map(String),sort:String(q.sort||''),desc:q.desc!==false,limit:Math.min(5000,Math.max(1,+q.limit||200)),names:q.names!==false}});n++}});store.set(s);ok=n+' report(s) added.';msg='';render()}catch(e){msg='That text is not a list of saved reports';render()}}
+};
+window.__rb={run,flatten,csvCell,test};
+render();
+})();
+</script></body></html>

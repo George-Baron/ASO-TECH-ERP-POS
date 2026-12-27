@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account portal</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1d2330;--mu:#667085;--card:#fff;--bd:#e3e6ec;--ac:#0b6b5c;--red:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e8ebf1;--mu:#98a2b3;--card:#1a1f28;--bd:#2a3140;--ac:#3fb8a2;--red:#f97066}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:780px;margin:0 auto;padding:16px}h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:22px 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow-x:auto}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mu);font-weight:600;font-size:13px}
+.r{text-align:right}.mu{color:var(--mu)}.due{color:var(--red);font-weight:600}.big{font-size:26px;font-weight:700}
+</style></head><body><main id="app"><p class="mu">Loading…</p></main>
+<script src="config.js"></script>
+<script>
+(function(){
+const app=document.getElementById('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>(Number(n)||0).toLocaleString(undefined,{style:'currency',currency:(window.ASO_CONFIG&&window.ASO_CONFIG.currency)||'NGN',maximumFractionDigits:2});
+const tok=(new URLSearchParams(location.search).get('t')||'').toLowerCase();
+function fail(m){app.innerHTML='<h1>Account portal</h1><p>'+esc(m)+'</p>'}
+if(!/^[0-9a-f]{32}$/.test(tok))return fail('This link is not valid. Ask the shop for a new one.');
+const C=window.ASO_CONFIG||{};if(!C.url||!C.key)return fail('The portal is not set up yet.');
+fetch(C.url.replace(/\/$/,'')+'/rest/v1/rpc/portal_view',{method:'POST',headers:{'Content-Type':'application/json',apikey:C.key,Authorization:'Bearer '+C.key},body:JSON.stringify({tok})})
+.then(r=>r.ok?r.json():Promise.reject(new Error('Could not load. Try again later.')))
+.then(d=>{if(!d)return fail('This link is no longer active. Ask the shop for a new one.');
+ const tbl=(head,rows)=>'<div class="card"><table><tr>'+head.map(h=>'<th'+(h[1]?' class="r"':'')+'>'+esc(h[0])+'</th>').join('')+'</tr>'+(rows.length?rows.join(''):'<tr><td colspan="'+head.length+'" class="mu">Nothing yet.</td></tr>')+'</table></div>';
+ let h='<h1>'+esc(d.name)+'</h1><p class="mu">Read-only view of your account. Questions? Contact the shop.</p>';
+ if(d.invoices){const owe=d.invoices.reduce((a,i)=>a+i.due,0);
+  h+='<h2>You owe</h2><p class="big '+(owe>0.005?'due':'')+'">'+money(owe)+'</p><h2>Invoices</h2>'+tbl([['No.'],['Date'],['Total',1],['Paid',1],['Due',1]],d.invoices.map(i=>'<tr><td>'+esc(i.no)+'</td><td>'+esc(i.date)+'</td><td class="r">'+money(i.total)+'</td><td class="r">'+money(i.paid)+'</td><td class="r '+(i.due>0.005?'due':'')+'">'+money(i.due)+'</td></tr>'));
+  h+='<h2>Deliveries</h2>'+tbl([['No.'],['Date'],['Status']],d.orders.map(o=>'<tr><td>'+esc(o.no)+'</td><td>'+esc(o.date)+'</td><td>'+esc(o.status)+'</td></tr>'))}
+ if(d.purchase_orders){const due=d.bills.reduce((a,i)=>a+i.due,0);
+  h+='<h2>We owe you</h2><p class="big">'+money(due)+'</p><h2>Purchase orders</h2>'+tbl([['No.'],['Date'],['Status']],d.purchase_orders.map(o=>'<tr><td>'+esc(o.no)+'</td><td>'+esc(o.date)+'</td><td>'+esc(o.status)+'</td></tr>'));
+  h+='<h2>Bills</h2>'+tbl([['No.'],['Date'],['Total',1],['Paid',1],['Due',1]],d.bills.map(i=>'<tr><td>'+esc(i.no)+'</td><td>'+esc(i.date)+'</td><td class="r">'+money(i.total)+'</td><td class="r">'+money(i.paid)+'</td><td class="r">'+money(i.due)+'</td></tr>'))}
+ app.innerHTML=h}).catch(e=>fail(e.message||'Could not load.'));
+})();
+</script></body></html>

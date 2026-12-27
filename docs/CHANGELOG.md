@@ -1,0 +1,367 @@
+## Server migration: audit and foundation slice 1
+- `docs/ASO_PRE_MIGRATION_BASELINE.md`, `docs/ASO_SERVER_MIGRATION_REGISTER.md` (audit).
+- Migration 014: `erp_company`, `profiles.company_id`, append-only `erp_audit`, `erp_idempotency`, `erp_sequence` and `erp_next_number`.
+- Server gateway `/erp/v1` (`render-server/erp/`): me, health, audit, numbering; request IDs, rate limit, idempotency. Tests: `render-server/test/erp.test.mjs` (9).
+- App: `js/00-api.js` API client and a Server connection panel in Settings (offline cache `aso-v3`). Test: `tests/server_connection_test.py`.
+- Security: `tests/rls_probe.sh` (24 probes) and `docs/SECURITY_MATRIX.md` with the known gaps. API contract: `docs/ERP_API_CONTRACT.md`. Status: `docs/FOUNDATION_STATUS.md`.
+
+## Foundation slice 2: approvals and in-app notifications
+- Migration 015: `erp_approval_policy/step/request/action` (history append-only), `erp_delegation`, `erp_notification`. Rolls back cleanly.
+- Server `render-server/erp/approvals.js`, routes under `/erp/v1/approvals` and `/erp/v1/notifications`, background job `approvals` (tick and `/jobs/approvals`). Tests: `render-server/test/approvals.test.mjs` (17).
+- App: new **Inbox** page (`js/00-inbox.js`, menu item for every role), API client methods, offline cache `aso-v4`. Test: `tests/inbox_page_test.py`.
+- Email, SMS and push are not built (need provider accounts).
+
+## Foundation slice 3: sign-in history and account lock
+- Migration 016 (`erp_login_event`, `erp_user_lock`), `render-server/erp/identity.js`, routes `/erp/v1/auth/*`, lock check on every `/erp/v1` call (423). Tests: `identity.test.mjs` (7), `tests/identity_panel_test.py`. Settings panel for administrators. See `docs/IDENTITY_SETTINGS.md` for limits and Supabase settings.
+
+## Foundation slice 4: lock on all APIs, documents, company scope on records
+- Account lock now enforced by the shared sign-in check, so WMS, manufacturing, report and ERP APIs all refuse a locked user (tested).
+- Migration 017 and `erp/documents.js`: attachments with access rules (5 tests).
+- Migration 018: `records.company_id` + policies; 7 new checks in `tests/rls_probe.sh`.
+- App API client gained document methods.
+
+## Inventory migration, slice 1 (server service, no screen yet)
+- Migration 019 (`erp_stock_reservation`, `erp_stock_adjustment`) and `render-server/erp/inventory.js`, routes under `/erp/v1/inventory`: availability (on hand, quarantined, damaged, expired, held for delivery orders, reserved, available), reservations for any module (idempotent, atomic, expiry, release, partial consume), adjustments (direct or held for approval, posted only through `wms_post_move`), valuation (average or FIFO), movement history, ledger reconciliation.
+- One stock ledger only: nothing here writes stock except `wms_post_move`. Tests: `inventory.test.mjs` (6), including the master prompt's inventory scenario up to valuation. The accounting reconciliation step waits for the Accounting module.
+- Not done yet: the browser still posts its own stock moves (cutover comes with the screen migration), product master, unit conversions, batch/expiry rules, stock counts and reorder rules on the server, data import of old lists.
+
+## Inventory migration, slice 2 (server service, no screen yet)
+- Migration 020 (`erp_price_history`, append-only) and `erp/products.js`: `/erp/v1/products` create, update, soft delete, list, search, barcode lookup (with pack units), categories, price history. The server computes prices from markup, checks SKU and barcode uniqueness across products, packs and extra codes, refuses stale edits (`expected_u`), and refuses deleting a product with stock or reservations. Products stay in the same `records` store the app reads.
+- `/erp/v1/inventory`: lots with expiry status, first-expiry-first-out picks, piece/pack conversion, reorder report (counts only sellable, unreserved, unexpired stock), data quality report (duplicate SKUs and barcodes, moves for missing products or locations, negative balances, bad prices, bad expiry dates, ledger vs view).
+- Counts and inter-branch transfers stay in the existing WMS APIs (already server-authoritative); not rebuilt.
+- Tests: `products.test.mjs` (7), `inventory.test.mjs` (8). Fixed a FIFO tie-break for moves posted in the same millisecond.
+
+## index.html split into js/ files
+- The 3,900-line script moved into `js/01..11-*.js` (plain scripts, same order, byte-identical when joined). `index.html` is now a 110-line shell. Offline cache updated (`aso-v2`).
+- Tests and gate updated (escape scan, ROLES read, baseline hash over index.html + js/), new `tests/split_integrity_test.py`. See `docs/APP_FILES.md`.
+
+## High volume, step 4: 1,000,000-sales load test
+- `render-server/test/hv_load.sh` and `docs/HIGH_VOLUME_LOAD.md` with measured results; size guide in `docs/DATABASE_GROWTH.md` corrected to the measured numbers.
+- Fix: `gr_health()` reported 0 bytes for the typed tables (partitioned parents); now sums the partitions.
+
+## High volume, step 3: server report engine
+- New `render-server/report/` (read-only API `/report/v1`), `bigreports.html` page, nightly job `/jobs/reports`, and a scheduler step every 6 hours.
+- Migration 013 extended: `gr_dirty`, `gr_nightly()`, `gr_report_daily()`; fix: old-dated records arriving before their month existed no longer block creating or archiving that month.
+- Tests: `render-server/test/report.test.mjs` (11), `tests/bigreports_page_test.py`; both in the release gate.
+
+## High volume, step 1: sync safety
+- The device now remembers what the database has confirmed (separate local store), so a restart no longer re-sends everything.
+- Unsynced changes are counted in the status bar; after 24 hours without reaching the database a warning shows and the dot turns red, with advice to download a backup.
+- Daily cycle (also on login, reconnect and when the app is opened): pull, push, then check a sample of recent records exist on the server and resend any that are missing.
+- Automatic history roll-over once a day, only after a confirmed full sync and never while anything is unsynced or refused.
+- History window can now be 1 to 30 days (exact day cut) for very busy shops; 31 or more still cuts at month start.
+- Test: `tests/sync_safety_test.py` (in the release gate).
+
+## Manufacturing phase 4: quality, genealogy, variance, maintenance, safety
+- New `supabase_mfg_004_quality.sql` (+ `_down`): quality plans, inspection with quarantine hold and release by a different person, partial release, non-conformances (scrap, rework, use-as-is), corrective actions with independent verification, batch genealogy both ways, cost variance split, maintenance plans and orders, safety incidents, and a check of the fifteen control rules. Adds a `quality` profile role.
+- `mfg_receive`, `mfg_order_complete` and `mfg_order_close` re-declared only to add the quality rules; the rollback restores the earlier versions.
+- New routes `/mfg/v1/quality/*`, `/trace`, `/variance`, `/maintenance*`, `/incidents*`, `/control`; new tab Quality & control in `mfg.html`.
+- Fix: operations in progress now show Report and Finish buttons (the screens looked for a wrong status name).
+- Tests: `mfg_quality.test.mjs` (7 tests including the full 1,000-unit run with quality), extended page tests, migration round trip covers 004.
+
+## Manufacturing phase 3: execution
+- New `supabase_mfg_003_execution.sql` (+ `_down`): production orders with frozen BOM, routing and standard cost; release by a second person; material issue, return and scrap through the one warehouse engine with balanced journals to 1260 Work in Process; operations, labour and machine hours; subcontracting; downtime; finished-goods receipt at standard cost with lots and average cost; completion; close with variance to 5120; reversals; work-in-process and downtime reports. `wms_post_move` is widened only to accept the `mfg-*` stock types.
+- New API routes `/mfg/v1/orders`, `/downtime`, `/wip`; new permissions `mfg.order`, `mfg.stock`, `mfg.floor` and a `supervisor` role; new tab Production orders in `mfg.html`; new tablet page `shopfloor.html`.
+- Posted manufacturing entries cannot be edited or deleted (database triggers); closed periods, expired lots, quarantine locations and negative stock are refused.
+- Tests: `render-server/test/mfg_execution.test.mjs` (7 tests, real Postgres, includes the exact 1,000-unit order run), `tests/shopfloor_page_test.py`, extended page test, migration round trip covers 003 (apply twice, roll back, restore `wms_post_move`).
+
+## Manufacturing phase 2: planning and material
+- New `supabase_mfg_002_planning.sql` (+ `_down`): demand, master production schedule (maker-checker, locked once approved), MRP runs and suggestions, requisitions with two-way traceability, material reservations, finite-capacity backward scheduling with a working calendar, machine availability rules, capacity report, rough-cut load.
+- New API routes under `/mfg/v1` (demands, mps, mrp, params, calendar, schedules, capacity, rough-cut), new permission `mfg.plan`, three new tabs in `mfg.html`.
+- MRP only suggests. Purchase suggestions become one pending requisition in the existing list; a person approves it there. No stock or journal is posted.
+- Tests: `render-server/test/mfg_planning.test.mjs` (10 tests, real Postgres, exact figures), extended `tests/mfg_page_test.py`, migration round trip now covers 001 and 002.
+
+## Manufacturing phase 1: engineering foundation
+- New `supabase_mfg_001_engineering.sql` (+ `_down`): plants, work centres, machines, product manufacturing profiles, engineering changes (ECR/ECO), versioned bills of materials and routings with maker-checker approval, BOM explosion, where-used, compare, cost roll-up, routing time and cost, machine availability, import of the earlier simple BOMs as version 1.
+- New API `/mfg/v1/*` (`render-server/mfg/`), new screen `mfg.html`. The old Manufacturing screens and `index.html` are unchanged.
+- Approved, superseded and submitted versions are locked by database triggers, even against direct SQL. Audit rows cannot be changed or deleted.
+- Tests: `render-server/test/mfg_engineering.test.mjs` (10 tests, real Postgres), `tests/mfg_page_test.py`, manufacturing added to the migration round trip and the release gate.
+
+
+## Device history window (Dec 14, 2026)
+- Settings → "Device history window" (admin, cloud only, off by default). Keeps N days (min 31, whole months) in full on this device; older stock moves, account entries, POS sales, points, audit and settled invoices/bills/orders are replaced by summaries (stock per product/place/lot, account totals per month). Everything stays in Supabase.
+- Summary rows are never sent to Supabase; later pulls skip old rows; "Reload full history" restores. Bank-account and foreign-currency entries are never summarised. Runs only when everything is synced; downloads a backup first.
+- Tested: stock, trial balance (all-time and month-aligned), AR/AP and points identical before/after; re-run changes nothing; reload round trip OK (tests/history_window_test.py).
+- Limits: reports starting mid-month before the cut are incomplete on the device; head-office ('ALL') devices still pull everything; not tested on a live project or a real phone.
+- Also: faster AR/AP (memoised paid/credited sums).
+
+## Price rules (Dec 15, 2026)
+- Settings → "Price rules": pricelists per customer, quantity breaks and dated promotions (percent off or fixed price; all products, a category or one product; minimum quantity; date range). Lowest matching price wins and never raises a price. Used by the POS, delivery orders and quotations. Pack prices are unchanged; manual line discounts stack on top. Tested in tests/price_rules_test.py (13 checks) and all regression suites unchanged.
+- Correction to earlier comparison: bank reconciliation with CSV import and auto-match, aged AR/AP, budgets, fixed assets, FX revaluation, landed cost, reorder rules, approvals and expenses already existed.
+
+## Inventory (Dec 15, 2026)
+- Categories and subcategories, archive, safe delete (only products with no transactions), tick-to-select and mass edit (tests/inventory_test.py).
+- Inventory dashboard tab with drill-down on every card: stock, value, available, reserved, incoming, quarantine, damaged, expired, near expiry, low, out, over, negative, fast/slow/non-moving, pending work, turnover and DIO (tests/inventory_dashboard_test.py, 15 checks).
+- docs/INVENTORY_AUDIT_AND_PLAN.md: audit against the EIMS specification and the phased plan.
+
+## Inventory phase 1: product master (Dec 15, 2026)
+- Brand, manufacturer, product type, description, image link on the product form.
+- Extra barcodes per product (code or code:units), a name and barcode per pack size. Scanning any of them at the till finds the product and the right quantity (a carton code adds 12 units). Warehouse scanning accepts them too.
+- Numeric 8/12/13/14-digit codes are checked as EAN/UPC/GTIN (wrong check digit asks before saving); the same code on two products is refused; Products -> "Barcode check" lists duplicates and wrong check digits in the catalogue (including ones brought in by import).
+- Bulk repricing keeps pack names and barcodes. 66,000 products: first scan builds the index in about 66 ms, later scans about 0.0004 ms (tests/product_master_test.py, 30 checks).
+- Not done: image upload (links only), QR/GS1 parsing, import wizard validation of extra barcodes.
+
+## Inventory phase 2: warehouse layout (Dec 15, 2026)
+- Settings -> "Warehouse layout": zone > aisle > rack > shelf > bin tree per branch, generator (up to 3000 bins at a time, all or nothing), per-bin unit limit, utilisation, empty and full bin counts, roll-up of units per container, rename, safe removal (hidden, history kept; blocked while stock is under it).
+- Bins are ordinary storage locations with a parent, so moves, counts, reports and sync keep working. Containers cannot hold stock; transfers and put-away respect a bin's limit.
+- Consignment: a bin can be owned by a supplier; the dashboard shows it and leaves it out of the value of our own stock. Accounting entries are NOT changed by consignment (no automatic supplier liability handling).
+- tests/warehouse_layout_test.py, 19 checks.
+
+## Inventory phase 3: stock engine (Dec 15, 2026)
+- Inventory -> Dashboard -> "Ledger check": reads every movement and journal and reports zero/invalid quantities, movements to missing products or locations, stock in containers, possible double postings (same type, reference, product, place, lot and quantity within 10 seconds), negative balances (including lots), unbalanced journals, and any balance on screen that differs from a fresh recount of the ledger.
+- "Reverse a posting" (permission stock.adjust, reason required): posts opposite movements with reference REV-<ref>, linked to the originals; originals are never deleted. Refuses a second reversal, a reversal of a reversal, and a reversal that would take stock below zero. Journal entries touching only inventory, COGS and stock-adjustment accounts are reversed too; entries that also touch payables, receivables or sales are left alone and reported (use a credit note, return or payment).
+- Dashboard drill-down now shows on hand, reserved, available, incoming, forecast (available + incoming) and quarantine; new Forecast card.
+- Double-click guard on manufacturing completion and NCR scrap (a second identical call within 2 s is ignored, only if the first posted something). Deliveries, transfers, cancels and QC decisions already refuse a repeat with a clear message.
+- Cloud sync is already idempotent by record id (the same row sent twice is one row).
+- tests/stock_engine_test.py, 20 checks.
+
+## Inventory phase 4: receiving (Dec 15, 2026)
+- Receive form: supplier delivery note number (optional, or required in Settings), driver, vehicle, note; per line "Accept now", "Reject" with a reason (damaged, wrong item, quality, expired, other). Rejected goods never enter stock or the inventory journal.
+- Every receipt writes a numbered GRN (goods received note) with ordered, already received, accepted, rejected, lots; viewable and printable.
+- Over-delivery: refused beyond the tolerance set in Settings -> Receiving rules (0% by default, so behaviour matches before except for a clear message instead of a silent cap).
+- "Close short": finishes a partly received order the supplier will not complete; the shortage is recorded on the lines.
+- Purchases -> "Receiving report": per supplier GRN count, ordered, received, closed short, rejected, fill rate, reject rate, GRNs with problems, plus the list of GRNs.
+- tests/receiving_grn_test.py, 17 checks. Not done: advance shipping notices, attachments, lateness against expected dates.
+
+## Inventory phase 5: counting (Dec 15, 2026)
+- Inventory -> Counts: count sessions for a location or the whole branch; items = all, ABC class A/B/C, only items due by the ABC schedule (A every 30 days, B 90, C 180 by default), or a random sample. System quantities are frozen at the start.
+- Blind counting hides the system quantity until the count is submitted. Counted quantities are attributed to the user and time; changed entries keep their history.
+- Review shows difference, value and percent; every difference needs a reason; lines can be sent back for recount; items not on the sheet can be added.
+- Posting adjusts stock by (counted - frozen quantity), so sales made while counting are kept; refuses if that would take a lot or location below zero. Existing cycle-count journals (inventory vs adjustment account) are reused. Optional limit: differences at or above it must be posted by someone who did not count or submit.
+- Accuracy KPI (lines exact and value accuracy, last 365 days, completed counts only) on the Counts tab and the dashboard.
+- ABC = items ranked by 90-day sales value at cost: A top 80%, B next 15%, C rest.
+- tests/count_sessions_test.py, 20 checks. The older quick count of one location remains.
+
+## Inventory phase 6: transfers and returns
+- Transfers: a branch can request stock from another. The sending branch approves (per-line quantity, checked against free stock) or declines. Approved stock is reserved: POS and manual transfers cannot take it. Dispatch posts the moves (earliest expiry first, never from quarantine) and puts the value in Inventory in Transit.
+- Receiving a transfer: per-line received quantity, over-receipt refused. A shortage is either written off (Dr 5100 / Cr 1250, reason required) or left in transit to follow. Classic send and receive unchanged.
+- Return authorisation (RMA): request, approve (expiry days), reject. Optional setting makes it mandatory before a customer return. Used once.
+- Customer returns: new condition "Inspect first" puts the goods in quarantine with a pending QC.
+- Damage reports: stock leaves the shelf into quarantine; a second person approves the write-off (Dr 5100 / Cr 1200) or sends it back. Own-approval limit in `dmgLimit`.
+- Not done: supplier credit-note and replacement tracking.
+- Tests: `tests/transfers_returns_test.py` (35 checks). Regression suites unchanged.
+
+## Inventory phase 7: valuation
+- Inventory → Valuation tab: stock value by weighted average (what the books use), FIFO layers (newest purchases remain) and last purchase cost, with the ledger's account 1200 beside it and the difference. Per-product layer view. Consignment excluded. Stock with no purchase layer is flagged and valued at average.
+- Unbilled receipts (GRNI) report by purchase order with age, checked against account 2110. The GRNI posting already existed (receipt Dr 1200 / Cr 2110, bill clears it).
+- Read-only: no posting changed. Switching the books themselves to FIFO is not done.
+- Tests: `tests/valuation_test.py`.
+
+## Supplier claims (credit notes and replacements)
+- Returns → Supplier claims: every return to a vendor is tracked as a claim. Record the supplier's credit note (number, date, amount; difference from the return value shown; duplicate numbers refused), or switch to "replacement instead" and record quantities as they arrive (cannot exceed what is owed). Dispute and close-with-reason, with history; claims older than `claimDays` (default 14) show their age.
+- Tracking only: no new postings (the return already reduced payables). Receive replacements through a normal purchase order.
+- Tests: `tests/supplier_claims_test.py`.
+
+## Inventory phase 8: expiry and recall
+- Inventory → Expiry & recalls. Lots grouped by days left using limits you set (default 180, 90, 60, 30, 7) plus an Expired group, with value per group. Consignment excluded.
+- Expired lots: "Report for write-off" moves them to quarantine and raises a damage report, so a second person approves (Dr 5100 / Cr 1200).
+- Markdown: creates a normal price rule for the product with an end date (it covers the whole product; the form says how many later-dated units would also be cheaper). Lot-level pricing at the till is not done.
+- Recalls: start for a product (all lots or named lots, class I-III, reason). Each branch holds its stock into quarantine, then writes it off or releases it. Trace lists every recorded sale and delivery of the lots (customer, date, quantity). Cannot close while recalled units remain on shelves or in quarantine. Recalled lots are tagged in the expiry list.
+- Not done: blocking new receipts of a recalled lot; automatic customer notification.
+- Tests: `tests/expiry_recall_test.py` (20 checks).
+
+## Inventory phase 9: forecast and replenishment
+- Inventory → Forecast. Monthly demand from the ledger (sales and deliveries less returns, complete months only). Per product: 3-month moving average and exponential smoothing, the better one chosen by a 3-month backtest; forecast error (WAPE) per product and overall accuracy. A seasonal factor for the coming month is used only with 24+ months of history.
+- Safety stock (service level 90/95/99%), reorder point (demand over lead time + safety), economic order quantity (order cost and holding % set in Forecast settings), suggested order = reorder point + EOQ − (on hand + on order). Per-product `lead` days override the default.
+- "Create draft purchase orders" reuses the existing reorder routine (drafts per vendor, products with no vendor are listed).
+- Read-only apart from draft POs. Not done: promotions or stock-outs adjusting the history, multi-step lead-time distributions.
+- Tests: `tests/forecast_test.py` (16 checks).
+
+## Inventory phase 9 and online store
+- Phase 9: see the forecast entry above.
+- Online store (stages 1-3): `supabase_ecommerce.sql`, ERP "Online store" page (orders, catalogue publish, store settings, confirm to delivery order, status sync), `store.html`, Paystack Edge Functions, `docs/ECOMMERCE_SETUP.md`. Tests: `tests/ecommerce_sql_test.sh` (44), `tests/web_orders_erp_test.py` (24), `tests/storefront_test.py` (23), `supabase/functions/_shared/paystack.test.mjs`.
+
+## Inventory phase 10: reports
+- Inventory → Reports: stock aging (FIFO layer age in 6 buckets plus unknown age), turnover (units sold ÷ average stock, annualised, days of stock, overall turns), fill rate (units and lines on delivered delivery orders, short deliveries listed), stockout rate (share of days a selling product had nothing, counted only after its first stock). Period 30/90/180/365 days. CSV download on each.
+- My reports: saved custom stock lists (columns, category, on-hand range, sort), CSV download, soft delete, schedule (daily, weekly, monthly) that shows "due" when the app is opened. Not emailed (needs the Render server).
+- Read-only. Tests: `tests/inventory_reports_test.py`.
+
+## Inventory phase 11: approvals and rules
+- New permission `stock.approve` (Manager, Inventory Manager, Administrator). The existing Warehouse and Inventory roles are kept; no new database role names, so no SQL change.
+- Manual stock adjustments now need a reason (7 choices plus a note). A setting (Inventory → Approvals → Set approval limit, default 0 = none) sends adjustments worth more than the limit to an approval queue when the person cannot approve. Nothing moves until an approver confirms; approver cannot approve their own request; if stock changed meanwhile the approver is warned and the counted quantity is posted; requester can withdraw; reject needs a reason.
+- Inventory → Rules: simple rule builder. When: stock is low (reorder point or a number), stock expires within N days, stock below zero, stock not selling in N days (optional minimum value), large adjustment in the last 7 days (minimum value). Then: show an alert, or (low stock only) create draft purchase orders once a day per rule for products with a vendor. Rules run when the Rules page is opened or "Check now" is pressed; there is no background server.
+- Approval is enforced by the app. The database does not yet refuse a hand-made write to the approval records (the database role list is unchanged).
+- Tests: `tests/adjustment_rules_test.py` (28 checks).
+
+## Inventory Phase 12: worker mode and stock questions
+- New **Worker mode** page (phone friendly, for anyone with stock access): scan or type a barcode, SKU or name, see stock per place and lot, then Count/correct, Move, or Report damaged. These reuse the normal code, so the Phase 11 approval limit and the damage approval still apply.
+- Camera scanning works only in browsers that support `BarcodeDetector` (Chrome on Android). Not tested on a real phone. Hardware and Bluetooth scanners that type into the box work everywhere.
+- **Ask about stock** (Worker mode and Inventory, tab "Ask"): fixed question types answered from your own records (how many, where is, low, out of stock, expiring in N days, best sellers, slow stock, stock value, price, last received/sold). Not an AI model; it says when it does not understand. Costs and stock value are hidden from roles without cost access.
+- Refactor: `adjForm` and `dmgNew` callbacks moved into `adjSubmit` and `dmgPost`.
+- Tests: `tests/worker_mode_test.py`.
+
+## Coupons and gift cards, small gaps closed
+- **Coupons** (percent or fixed amount, minimum spend, use limit, dates) and **gift cards** (prepaid; money held in new account 2300 Gift Card Liability) on the POS payment screen; new page Coupons & gifts. Balances and use counts are worked out from sales, so cashiers (who cannot write new collections) still work and several tills stay consistent. Known limit: two offline tills can spend the same last balance. Returns do not refund to a gift card or restore a coupon use.
+- A recalled lot (open recall) can no longer be received on a purchase order.
+- Web orders: the delivery fee is added to the invoice when delivered (new account 4030 Delivery Fees) and the card payment is recorded against the invoice (bank 1010).
+- Online prices now use price rules that need no customer and no minimum quantity (press Publish again after changing a rule).
+- Added `docs/REAL_SYSTEM_TEST_CHECKLIST.md`.
+- Tests: `tests/coupons_giftcards_test.py`, `tests/small_gaps_test.py`.
+
+## Variants, analytic accounts, helpdesk, recruitment, restaurant mode, portal, refunds to gift cards
+- **Variants** (Inventory → Variants): one product in sizes, colours and so on. Each variant is an ordinary product with its own SKU, barcode, stock and price. Generator makes every combination (up to 200 at a time), "Add variants" adds only new combinations, and a size x colour stock grid shows what is on hand.
+- **Analytic accounts** (Accounting → Analytic): tag expenses and manual journal lines with a project or department, see income, expenses and profit per tag for any dates, drill down to the lines. Optional branch default tag for income and expense lines. Account 4030 and 2300/2400 added to the chart.
+- **Helpdesk** (new page): tickets with priority, status, assignee, notes and a response deadline per priority (editable). Overdue tab. Roles: manager, sales, sales manager, supervisor.
+- **Recruitment** (HR → Recruitment): jobs, applicants in a pipeline (New, Screening, Interview, Offer, Hired, Rejected), duplicate-applicant check, "Hire" creates the employee record and closes the job when all positions are filled.
+- **Restaurant** (new page): tables, order per table, kitchen tickets (new, cooking, ready, served, with age and a late warning), bill and pay through the normal POS payment screen, tips held in 2400 Tips Payable and paid out by a supervisor.
+- **Customer and vendor portal**: Contacts → Portal makes a private read-only link (`portal.html?t=...`) showing that contact's invoices and deliveries, or purchase orders and bills. Needs `supabase_modules2.sql`.
+- **Refund to a gift card**: a sales return can be refunded as store credit (a new gift card). A full return gives a coupon use back.
+- `supabase_modules2.sql`: write rules for the new record types (applicants and jobs are limited to admin, manager and HR for both reading and writing; cashiers may write restaurant orders), and the portal function.
+- Tests: `variants_test.py`, `analytic_accounts_test.py`, `helpdesk_recruitment_test.py`, `restaurant_test.py`, `portal_erp_test.py`, `portal_page_test.py`, `refund_giftcard_test.py`, `modules2_sql_test.sh` (87 database checks).
+- Limits: restaurant has no split bill, table merge or recipes/ingredient deduction; helpdesk deadlines do not pause while waiting for the customer; portal has no payments or login (the link is the credential); recruitment has no CV upload or email sending.
+
+## Recruitment links (Dec 18)
+- **Application link**: HR → Recruitment → job → Application links. Each link can be for everyone or for one person (applications allowed = 1), with an optional end date and a Turn off button. Candidates open `apply.html?t=...`, fill the form and upload a CV and up to 5 other documents (PDF, image, Word, 5 MB each). They arrive in the New column with an "online" tag.
+- **New stage**: New, Screening, Interview, Offer, **Final documents**, Hired, Rejected.
+- **Final documents link**: on a candidate at Offer, press "Final documents link", choose which documents to request (ID, photo, guarantor form, certificate by default). The candidate fills in address, next of kin, bank details and uploads each document. One use only; making a new link switches the old one off. The card shows "documents received".
+- Open any uploaded file from the candidate card (a 5-minute private link). Hiring pre-fills the employee record from the submitted details and asks before hiring someone who sent no final documents.
+- Files are in a private storage bucket `recruit`; only admin, manager and HR can read them.
+- New files: `apply.html`, `supabase_recruit.sql`; `supabase_modules2.sql` updated (run it again first). Tests: `recruit_sql_test.sh` (45), `apply_page_test.py` (23), `recruit_links_test.py` (28).
+- Limits: no email sending (copy the link and send it yourself), no CV reading, links need internet.
+
+## W1: database enforcement of stock-adjustment approvals (Dec 19)
+- New file `supabase_approvals.sql` (run once, safe to repeat). Nothing happens until an administrator opens Inventory, Approvals, Limit and sets "Also enforce in the database" to Yes.
+- When on: a manual stock adjustment above the approval limit can only be saved by admin, manager or inventory; others must send a request. A request can only be approved or rejected by an approver, never by the person who made it, and cannot be created already approved by a non-approver. Stock counts, sales and other moves are not limited. Writes with no signed-in user (server key) are not checked.
+- The app behaves as before; the database now refuses the same actions if someone bypasses the screen.
+- Tests: `approvals_sql_test.sh` (23 checks), `approvals_app_test.py` (9 checks); regression runs and older suites unchanged.
+- Limits: roles are fixed in SQL as admin, manager and inventory (a custom role given the approve permission in the app is not recognised by the database). Only manual adjustments are covered, not purchase approvals or credit limits yet.
+
+## W2: security hardening (Dec 19)
+- **Portal links expire.** A new link works for 90 days. Contacts, Portal, "Change end date" sets another date or none. Expired links show nothing. Existing links keep working (no end date) until you set one. `supabase_modules2.sql` updated (run it again).
+- **Per-address order limit.** The online store now remembers the connection address of each order and refuses a 21st order from one address in an hour (the phone limit of 5 per hour and the shop-wide hourly cap stay). `supabase_ecommerce.sql` updated: adds an `ip` column to `web_orders` and replaces `place_order`; run it again.
+- **Paystack origin.** `paystack-init` accepts calls only from the origin you name if you set the secret `ALLOWED_ORIGIN` (for example `supabase secrets set ALLOWED_ORIGIN=https://yourname.github.io`). Unset keeps the old behaviour.
+- **Form labels are escaped** in every pop-up form (a label built from typed text could previously inject markup).
+- **New safety tests.** `hardening_sql_test.sh` (16 checks) fails if any security-definer function lacks a fixed `search_path`, or if a new function becomes callable by the public without being added to the approved list. `escape_scan_test.py` fails if typed text is written into a page without `esc()`. `portal_expiry_test.py` (11 checks).
+- Audit corrections: the store already had a per-phone limit (5 an hour), so risk 4 was only the missing per-address limit. 18 database functions are callable by the public; 4 return data by design (`place_order`, `track_order`, `portal_view`, `recruit_*`), the rest are login helpers that answer null or false for anyone not signed in, and trigger functions.
+- Not changed: `config.js` still has `emailDomain: 'gmail.com'` (a testing setting). Change it to your company domain before go-live.
+
+## W7: setup check, backup check, hosting (Dec 19)
+- **Settings, Check database setup** (administrator, online): lists which SQL files have been run and which are still missing. Needs `supabase_version.sql` run once. It only reads the database catalogue.
+- **Settings, Check a backup file**: compares a backup file with the live data by record type, changes nothing.
+- `docs/BACKUP_AND_RESTORE.md`: three layers of backup and a restore drill on a scratch Supabase project (to be run by you).
+- `docs/HOSTING.md` and `vercel.json`: recommended hosting is Vercel for the app, Supabase for data, Render only for the optional server.
+- Tests: `version_sql_test.sh` (7 checks), `backup_check_test.py` (12 checks).
+- Not done: the restore drill itself (needs your scratch project).
+
+## W4: accounting reports (Dec 19)
+Audit correction first: the app already had a VAT return (date range or period, output and input VAT, settle VAT, CSV and print), a profit and loss with a date range, ageing, a ledger and year-end closing. The audit wrongly listed "no statutory tax return reports". What was really missing is below. Three new tabs in Accounting; no existing tab, journal or calculation was changed.
+- **Balance sheet at date**: any date, with an optional second date to compare. Includes every entry up to the date. Shows "profit not yet closed to equity" and warns if assets do not equal liabilities plus equity (a one-sided entry).
+- **Cash flow**: direct method by operating, investing and financing activity for a date range, with opening cash, net change and closing cash. Each cash movement is shown against the account on the other side of the entry, so customer collections appear under Accounts Receivable. It checks that opening plus change equals closing and says so if not. Cash means accounts 1000 and 1010.
+- **Compare periods**: income and expense by account for a period against the same number of days just before it, with change and percent.
+- All three export CSV; balance sheet and cash flow can be printed.
+- Test: `accounting_reports_test.py` (32 checks with hand-calculated figures); regression runs and the older suites unchanged.
+- Limits: cash flow is by cash and bank accounts 1000 and 1010 only; any other bank account you add is not included. No indirect-method cash flow, no withholding tax and no statutory return layout for a tax authority (the current VAT return is a working report, not an official form). Those need the tax rules you want to follow.
+
+## WMS Phase 1: foundation (Dec 19, 2026)
+- New `supabase_wms_001_foundation.sql` (+ down file): flags (all OFF), idempotency keys, WMS audit, `wms_stock_on_hand` view over the single `moves` ledger, server-only `wms_post_move`, and a browser guard that only acts when flag `ledger` is ON.
+- New API at `/wms/v1` on the Render server (`render-server/wms/`): auth middleware, permissions equal to the app roles, services, repository, GS1 barcode parsing, reconciliation endpoint. See docs/WMS_ARCHITECTURE.md.
+- Tested: `render-server/test/wms.test.mjs` 13 pass against a real local Postgres (posting shape, replay, parallel last-unit race, same key at once, container/branch/deleted refusals, negative stock, audit, guard on/off, anon/authenticated denied, role map equals index.html). `index.html` is unchanged by this phase.
+- Limits: no screen uses it yet; head-office (ALL) profiles not supported by the API yet; not tested on live Supabase or Render.
+
+## WMS Phase 2: warehouse and location management (Dec 19, 2026)
+- `supabase_wms_002_locations.sql` (+ down): server-only location create/update/retire with hierarchy, duplicate, loop, capacity and stock-history rules; blocked locations and capacity enforced when posting stock; `locations` flag guard for browsers.
+- API: locations list with on-hand, create, update, block/unblock, retire, lookup by barcode/id/name. Head-office users pass `x-branch`.
+- Tested: `wms_locations.test.mjs` 10 pass and `wms.test.mjs` 13 pass on local Postgres. `index.html` unchanged; the existing location screen still works while the flag is OFF.
+- Limits: capacity is in units for the whole location (no volume or weight yet); no location screen on the API yet; not tested on live Supabase.
+
+## WMS Phase 3: inbound (Dec 20, 2026)
+- `supabase_wms_003_inbound.sql` (+ down): dock doors, advance ship notices with dock appointments (no overlaps), server-side receiving against a purchase order (GRN, stock, order lines, average cost, lots, journal, recall and period checks, one transaction), put-away with bin suggestion.
+- API: `/wms/v1/docks`, `/asn`, `/inbound/*`. Permission map now includes `po.create`.
+- Tested: `wms_inbound.test.mjs` 11 pass (all-or-nothing refusals, journal Dr 1200 Cr 2110 equals GRN value, average cost, replay, race for the last quantity, overlap rules, capacity/blocked put-away, anon/authenticated denied); earlier WMS suites still pass. `index.html` unchanged.
+- Limits: serial and quality-check products still received in the app; no supplier portal for notices; no screen uses the API yet; not tested on live Supabase.
+
+## WMS Phase 4: mobile scanning (Dec 20, 2026)
+- New `scan.html` phone page: receive, put away, move, look up; camera or hardware scanner; unsent operations wait on the phone and are replayed safely.
+- Server: `/wms/v1/scan/resolve`, `/batch`, `/me`; `supabase_wms_004_mobile.sql` (+ down) adds the scan log and device list. `config.js` gets an empty `wms` setting (your existing keys are unchanged).
+- Tested: `wms_mobile.test.mjs` 7 pass; `scan_page_test.py` 0 fail (login, lowercase email, escaping of product names, offline then online sends once, refused item kept with reason, put-away warning, move, sign out); earlier WMS suites and `index.html` unchanged.
+- Limits: scans need a connection; no pallet labels or counting yet; not tested on a real phone, camera or live server.
+
+## WMS Phase 5: reservation and picking (Dec 20, 2026)
+- `supabase_wms_005_picking.sql` (+ down): holds on specific bins and lots (first expiry first out), waves, pick confirmation to the ISSUING BAY, short-pick handling, release, browser guard on order status under flag `picking`.
+- API: `/wms/v1/picking/*`; availability now shows reserved and free-to-promise; batch accepts `pick`. Phone: Pick orders screen in `scan.html`.
+- Tested: `wms_picking.test.mjs` 13 pass (FEFO, blocked/expired skipped, races, all-or-nothing waves, wrong bin, short pick reallocation and unresolved shortage, edited-order refusal, cancel frees hold, guard, anon denied, ledger reconciles); `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
+- Limits: single allocation rule, no route optimisation, no serial numbers; app's own pick button unaware of holds until flags ON; not tested on live Supabase or a real phone.
+
+## WMS Phase 6: packing, dispatch, proof of delivery (Dec 20, 2026)
+- `supabase_wms_006_packing.sql` (+ down): packages with quantity limits, shipments (load manifests), server-side dispatch that posts the `load` moves and sets orders to `loaded`, proof of delivery, guard under flag `packing`.
+- API: `/wms/v1/packing/*`, `/shipments`, `/delivery/*`; scan resolves package numbers. Phone: Pack, Dispatch and Proof of delivery screens.
+- Final delivery (invoice, journal, `delivery` moves) deliberately stays in the app; `delivery` removed from the default blocked move types.
+- Tested: `wms_packing.test.mjs` 12 pass; `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
+- Limits: no printed labels, carrier integration, signatures or partial dispatch; not tested on live Supabase or a real phone.
+
+## WMS Phase 7: cross-dock and replenishment (Dec 20, 2026)
+- `supabase_wms_007_replenish.sql` (+ down): cross-dock holds on stock still in the RECEIVING BAY for a waiting order (whole lines only, oldest order first), min/max replenishment rules per pick bin with move tasks from bulk storage (first expiry first out, bin capacity respected, open tasks count as stock on the way), put-away now refuses stock that is held. `wms_free`, `wms_reserve_inner`, `wms_putaway` are re-declared (down file says how to restore).
+- API: `/wms/v1/xdock/plan|apply`, `/wms/v1/replen/rules|generate|tasks|confirm|cancel`; batch accepts `repl`. Phone: Replenish and Cross-dock screens.
+- Tested: `wms_replenish.test.mjs` 9 pass (plan order, short/duplicate refusals, replay, put-away held, rule validation, capacity, idempotent generate, partial confirm, wrong bin, cancel, lots, no source, browser roles denied, reconcile, audit); `scan_page_test.py` 0 fail; earlier WMS suites pass; `index.html` unchanged.
+- Limits: tasks are created when someone presses Generate (no automatic timer yet); no pallet moves; cross-dock needs the goods already received; not tested on live Supabase or a real phone.
+
+## WMS Phase 8: counting, returns, quality hold (Dec 20, 2026)
+- `supabase_wms_008_counting.sql` (+ down): stock counts (snapshot of chosen bins, blind by default, unexpected items accepted, recount of chosen lines, manager/admin review and post, differences posted as `adjust` moves with a reason, overlap between open counts refused), customer returns (receiving bay, quarantine or damaged, never a pick bin; optional delivery order with a limit on the total returned), quality hold (bin to quarantine, refuses stock held for orders) and quality decisions (release to a bin, scrap, return to supplier; scrap and supplier return need a manager or admin).
+- API: `/wms/v1/counts*`, `/returns*`, `/quality/*`; batch accepts `count`. Phone: Count stock, Customer return, Quality hold screens.
+- Tested: `wms_counting.test.mjs` 9 pass; `scan_page_test.py` 0 fail; earlier suites pass.
+- Limits: a count adjusts by (counted minus snapshot), so moves made during a count are kept; no automatic count schedule or ABC classes; no serial or QC-inspection receiving yet; returns do not create credit notes (accounting stays in the app); not tested on live Supabase or a real phone.
+
+## WMS Phase 9: command centre and seven assistants (Dec 20, 2026)
+- `supabase_wms_009_command.sql` (+ down): `wms_command` (live numbers), `wms_agent_setting` (level per branch and assistant: off, observe, suggest, auto), `wms_finding`, `wms_agent_run`, `wms_finding_resolve`. Seven rule-based assistants (no language model, no outside service): replenishment, shortage, expiry, put-away ageing, cross-dock, counting, anomaly. Default level is observe. Only replenishment and cross-dock may act by themselves; every other action needs a person to accept it, and accepting runs the normal service with that person's own permissions. Re-running never duplicates findings and clears those that no longer apply. `wms_quality_hold` re-declared so an expired lot can be held (also fixed in 008).
+- API: `/wms/v1/command`, `/agents`, `/agents/level`, `/agents/run`, `/agents/findings`, accept and dismiss; `POST /jobs/wms-agents` (cron secret) runs every branch.
+- Page: `command.html` (command centre: numbers, findings with Accept/Dismiss, assistant levels).
+- Tested: `wms_command.test.mjs` 9 pass; `command_page_test.py` 0 fail; earlier suites pass.
+- Limits: findings are only as good as the stock records; the cron call must be scheduled by you (e.g. every 30 minutes); the anomaly threshold is a plain number per branch (default 50000, same currency as product cost); no email or push alerts yet; not tested on live Supabase.
+
+## WMS Phase 10: production readiness (Dec 21, 2026)
+- New: `render-server/test/wms_readiness.test.mjs` (11 tests: concurrency, atomic rollback, connection loss, route sweep, bad input, deactivated user, 40,000-row volume, ops status), `render-server/test/wms_migrations.sh` (build, run twice, roll back 009 to 001, rebuild), `scripts/wms_release_gate.sh` and `scripts/wms_secret_scan.py`, `GET /wms/v1/ops/status` (manager or admin: schema version, flags, stuck requests, ledger check, urgent findings).
+- Fixed: the server could have crashed when the database dropped an idle connection (pool error listener added). The 007 down file now restores the 003/005 versions of the three functions it replaced (the first round trip needed that).
+- Docs: `WMS_RELEASE_CHECKLIST.md`, `WMS_ROLLBACK_AND_RUNBOOK.md`, `WMS_ACCEPTANCE_REPORT.md`, `WMS_LAST_GATE_RUN.txt`, `WMS_INDEX_BASELINE.sha256`.
+- Result: gate PASS locally (117 server tests, migration round trip, browser tests, escape scan, SQL hardening, secret scan, index.html unchanged). Not yet proven on live Supabase, Render or real phones.
+
+## Manufacturing Phase 5 (intelligence)
+- Migration 005 (indexes and read-only functions, no tables), dashboard, rule-based alerts, 35 reports with safe CSV, all-factories view, API index, Dashboard & reports tab. See docs/MFG_PHASE5_INTELLIGENCE.md.
+
+## Report builder
+- New read-only page reports.html (filters, grouping, totals, names, CSV, saved reports). See docs/REPORT_BUILDER.md. Added to the release gate and escape scan.
+
+## WMS gaps (migration 010)
+- Serial and inspection receiving, pallets with SSCC, labels (SVG and ZPL), carrier tracking links, alert inbox with signed webhook, draft credit notes from returns, new warehouse_plus.html page. See docs/WMS_PHASE11_GAPS.md.
+
+## Branch types
+- Warehouse or Shop per branch. Only the warehouse has Receiving Bay, zones and put-away; shops receive straight onto the Shop Floor. See docs/BRANCH_TYPES.md.
+
+## Stock overview
+- New Inventory > Overview tab: by product and by location/lot, filters, CSV export, balance check. See docs/STOCK_OVERVIEW.md.
+
+## WMS migration 011
+- Warehouse server knows branch types: shops receive onto the Shop Floor, put-away and zones refused for shops. See docs/BRANCH_TYPES.md.
+
+## Speed and scale (load test)
+- Browser: put-away suggestions built once (Stock tab with a big receipt went from 17 s to 0.09 s), stock index updated incrementally after each sale, safe batched saving above about 1 million rows (2 million rows used to fail silently), warning message if the device cannot save.
+- Warehouse server: WMS migration 012 index (stock check 110 ms to 3 ms at 1 million movements).
+- Tools: tests/load_test.py, tests/memo_incremental_test.py. Results in docs/LOAD_TEST.md.
+
+## Stock card
+- Overview tab: Stock card (period) with opening, movements by kind, closing and checks against place and lot balances and the books; CSV negative-number fix. See docs/STOCK_OVERVIEW.md.
+
+## Procurement slice 1 and 2 (server service and Purchasing (server) screen)
+- `erp/procurement.js` and `erp/ledger.js`; routes under `/erp/v1/procurement`: purchase orders (create, edit draft, confirm with approval policy, check approval, cancel, close short), vendor prices (best price by quantity and dates), purchase requests (decide, turn into orders grouped by vendor), vendor bills with 3-way match (cannot bill more than received, price tolerance, duplicate vendor invoice refused, override needs a manager/accountant and a reason) that post a balanced journal in the same transaction.
+- Orders, bills and journals stay in the same `records` store and shape, so the WMS receiving function and old screens keep working. Server numbers look like `PO-MAIN-S-0001`, separate from the browser's.
+- The ledger writer refuses unbalanced entries, unknown accounts and closed periods; the Accounting module will extend it.
+- Tests: `procurement.test.mjs` (10), `tests/procurement_page_test.py` (9 checks), both in the gate. New page `js/00-procurement-server.js` (menu: Purchasing (server)).
+- Not yet: supplier credit notes and returns to vendor, supplier claims, import/export of orders, order PDFs, email to vendors. Receiving already runs on the server through the WMS.
+
+## Accounting slice 1 (server service and Accounting (server) screen)
+- `erp/accounting.js`; routes under `/erp/v1/accounting`: chart of accounts (type locked once an account has postings, switch off instead of delete), manual journals (balanced, known and active accounts, description required, server numbers `JE-<branch>-S-0001`), reversals (once only, a reversal cannot be reversed, reason required, original never touched), fiscal periods (generate a year, close only ended periods and in order, reopen by an administrator with a reason; posting into a closed period is refused for every service), payments against vendor bills and customer invoices (overpayment refused, credits counted, cash or bank accounts only), trial balance and account statement with opening and running balance, journal search.
+- There is no route to edit or delete a journal. Tests: `accounting.test.mjs` (6), `tests/accounting_page_test.py` (9 checks), both in the gate. Page: `js/00-accounting-server.js`.
+
+## Accounting slice 2
+- `erp/accounting2.js`: profit and loss and balance sheet from the journals (closing entries not counted as income or expense, balance sheet includes current earnings and says whether it balances); year-end closing entry per branch (once only, year must have ended, profit moved to 3100); budgets per account and year with variance against actual; fixed assets (straight line or declining balance, purchase journal, depreciation for all due months in one transaction, disposal with gain or loss); bank reconciliation (statement line import with duplicate skipping, auto-match same amount within 7 days, finish only at zero difference, undo the latest).
+- Tests: `accounting2.test.mjs` (5), accounting page test extended. Tests caught and fixed a year-end balancing bug and an account switch-on bug.
+- Not yet: foreign-currency accounts and revaluation, analytic accounts, tax returns, import of old journals as opening history, screen cutover.
+
+## Procurement slice 3: returns to vendor
+- `/erp/v1/procurement/returns` (POST, GET): stock leaves through the one ledger (`wms_post_move`, type `vreturn`, refused if the location lacks the stock), goods-received-not-invoiced, payables and VAT reversed in one journal, billed part credited to the vendor bill, cash or bank refund posted when the bill was already paid. All in one transaction; nothing is half-written.
+- Screen: Returns to vendor tab and a Return to vendor button on each received order. Tests: 12 server tests, 12 screen checks.
+- Not done: average-cost restatement of the product cost field (stock value is derived from the moves, so the ledger stays right).
+
+## Inventory slice 3: "Stock (server)" screen
+- New page `js/00-stock-server.js` (menu: Stock (server)): availability, valuation (average or FIFO), adjustments (approval-aware), reservations, expiry, reorder, data checks. Everything shown is counted by the server.
+- Old Inventory screens are untouched. The browser still posts stock for flows that have not been moved yet; each flow moves with its module (receipts with Procurement, deliveries with Sales).
+- Test: `tests/stock_server_page_test.py` (11 checks), added to the release gate.

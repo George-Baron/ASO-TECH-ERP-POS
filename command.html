@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warehouse command centre</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1d2330;--mu:#667085;--card:#fff;--bd:#d5d9e2;--ac:#0b6b5c;--acf:#fff;--red:#b42318;--amb:#b54708;--ok:#067647}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e8ebf1;--mu:#98a2b3;--card:#1a1f28;--bd:#2f3646;--ac:#3fb8a2;--acf:#06201b;--red:#f97066;--amb:#fdb022;--ok:#47cd89}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:12px 16px 60px}h1{font-size:22px;margin:8px 0}h2{font-size:16px;margin:22px 0 8px}.mu{color:var(--mu);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.kpi,.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.kpi b{display:block;font-size:22px}.kpi.bad b{color:var(--red)}.card{margin-top:8px}
+button{padding:9px 14px;border:0;border-radius:8px;background:var(--ac);color:var(--acf);font:inherit;font-weight:700;cursor:pointer}button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd)}button:disabled{opacity:.5}
+input,select{padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;max-width:100%}label{display:block;margin-top:8px;font-weight:600;font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.sev{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--bd)}
+.sev.high{color:var(--red);border-color:var(--red)}.sev.medium{color:var(--amb);border-color:var(--amb)}.err{color:var(--red);font-weight:600;margin-top:8px}.good{color:var(--ok);font-weight:600;margin-top:8px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.acts{display:flex;gap:8px}
+</style></head><body><main id="app"></main>
+<script src="config.js"></script>
+<script>
+(function(){
+'use strict';
+const C=window.ASO_CONFIG||{},SB=(C.url||'').replace(/\/$/,''),API=(C.wms||'').replace(/\/$/,''),app=document.getElementById('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sess={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+const uid=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return'c'+[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
+let token=sess.get('asoCmdTok'),user=null,branch=sess.get('asoCmdBranch'),D=null,msg='',ok='';
+async function api(method,path,body,key){
+  if(!API)throw new Error('This page is not set up: add the warehouse server address (wms) in config.js.');
+  const h={'content-type':'application/json'};if(token)h.authorization='Bearer '+token;if(branch)h['x-branch']=branch;if(key)h['idempotency-key']=key;
+  let r;try{r=await fetch(API+'/wms/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined})}catch(e){throw new Error('No connection to the warehouse server')}
+  let j=null;try{j=await r.json()}catch(e){}
+  if(r.status===401){sess.set('asoCmdTok','');token='';user=null;render();throw new Error('Please sign in again')}
+  if(!r.ok){const x=new Error((j&&j.error)||'Request failed');x.code=j&&j.code;throw x}return j}
+async function login(un,pw){const email=String(un).trim().toLowerCase()+'@'+(C.emailDomain||'aso-tech.app');
+  const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'content-type':'application/json',apikey:C.key},body:JSON.stringify({email,password:pw})});
+  const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error('Wrong username or password');token=j.access_token;sess.set('asoCmdTok',token)}
+const KP=[['stock_value','Stock value'],['orders_waiting','Orders waiting'],['orders_picked','Picked, not dispatched'],['orders_loaded','Dispatched, not delivered'],['asn_open','Deliveries expected'],['receiving_units','Units in receiving bay'],['open_replen_tasks','Replenishment tasks'],['open_counts','Counts in progress'],['quarantine_units','Units in quarantine'],['returns_7d','Returns this week'],['open_packages','Open packages'],['open_shipments','Open shipments']];
+const NAMES={replenish:['Replenishment','Pick bins running low'],shortage:['Shortage','Orders that cannot be filled'],expiry:['Expiry','Lots expired or expiring in 30 days'],putaway:['Put-away','Goods waiting over a day in the receiving bay'],xdock:['Cross-dock','Received goods an order is waiting for'],count:['Counting','Bins not counted for 90 days'],anomaly:['Anomaly','Large adjustments, old quarantine']};
+const LV=[['off','Off'],['observe','Observe only'],['suggest','Suggest (you accept)'],['auto','Automatic']];
+const num=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:2});
+function render(){
+  if(!SB||!C.key){app.innerHTML='<h1>Warehouse command centre</h1><div class="card">This page is not set up yet (config.js).</div>';return}
+  if(!token){app.innerHTML=`<h1>Warehouse command centre</h1><form class="card" id="lf"><label for="un">Username</label><input id="un" autocomplete="username"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"><label for="br">Branch id (head office only)</label><input id="br" value="${esc(branch)}"><p><button>Sign in</button></p>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}</form>`;
+    document.getElementById('lf').onsubmit=async e=>{e.preventDefault();msg='';branch=document.getElementById('br').value.trim();sess.set('asoCmdBranch',branch);try{await login(document.getElementById('un').value,document.getElementById('pw').value);await load()}catch(x){msg=x.message;render()}};return}
+  if(!D){app.innerHTML='<h1>Warehouse command centre</h1><p class="mu">Loading…</p>'+(msg?`<div class="err" role="alert">${esc(msg)}</div>`:'');return}
+  const mgr=user&&(user.role==='admin'||user.role==='manager');
+  let h=`<div class="bar"><h1>Warehouse command centre</h1><div class="acts"><button data-a="run">Check now</button><button class="sec" data-a="refresh">Refresh</button><button class="sec" data-a="out">Sign out</button></div></div><div class="mu">${esc(user?user.name:'')} · branch ${esc(user?user.branch:'')}. The assistants are plain rules over your own stock data, not a language model.</div>`;
+  if(msg)h+=`<div class="err" role="alert">${esc(msg)}</div>`;if(ok)h+=`<div class="good">${esc(ok)}</div>`;
+  h+='<h2>Today</h2><div class="grid">'+KP.map(([k,l])=>`<div class="kpi${k==='findings'?'':''}"><b>${esc(num(D.c[k]))}</b><span class="mu">${esc(l)}</span></div>`).join('')+`<div class="kpi${D.c.findings_high?' bad':''}"><b>${esc(D.c.findings_high)}</b><span class="mu">Urgent findings</span></div></div>`;
+  h+=`<h2>Findings (${D.f.length})</h2>`+(D.f.map(f=>{const a=f.action&&f.action.kind,lv=(D.a.find(x=>x.agent===f.agent)||{}).level;const can=a&&(lv==='suggest'||lv==='auto');
+    return `<div class="card"><div class="row"><div><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span> <b>${esc(f.title)}</b><div class="mu">${esc((NAMES[f.agent]||[f.agent])[0])}${a?' · suggested action: '+esc({replen:'create replenishment tasks',xdock:'hold the goods for the order',hold:'move to quarantine',count:'start a count'}[a]||a):''}</div></div><div class="acts">${can?`<button data-a="accept" data-id="${esc(f.id)}">Accept</button>`:''}<button class="sec" data-a="dismiss" data-id="${esc(f.id)}">Dismiss</button></div></div></div>`}).join('')||'<div class="card good">Nothing needs attention.</div>');
+  h+='<h2>Assistants</h2>'+D.a.map(a=>`<div class="card"><div class="row"><div><b>${esc((NAMES[a.agent]||[a.agent])[0])}</b><div class="mu">${esc((NAMES[a.agent]||['',''])[1])}</div></div><div><label class="mu" for="lv-${esc(a.agent)}">Level</label><select id="lv-${esc(a.agent)}" data-lv="${esc(a.agent)}" ${mgr?'':'disabled'}>${LV.filter(x=>x[0]!=='auto'||a.may_act).map(x=>`<option value="${x[0]}" ${x[0]===a.level?'selected':''}>${x[1]}</option>`).join('')}</select></div></div></div>`).join('');
+  if(!mgr)h+='<p class="mu">Only a manager or administrator can change assistant levels.</p>';
+  app.innerHTML=h;
+  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>ACT[b.dataset.a](b.dataset.id));
+  app.querySelectorAll('[data-lv]').forEach(s=>s.onchange=async()=>{try{await api('POST','/agents/level',{agent:s.dataset.lv,level:s.value});ok='Level saved.';msg='';await load(true)}catch(e){msg=e.message;ok='';await load(true)}})}
+async function load(keep){try{if(!user)user=await api('GET','/me');const [c,f,a]=await Promise.all([api('GET','/command'),api('GET','/agents/findings?status=open'),api('GET','/agents')]);D={c,f,a};if(!keep){msg='';ok=''}}catch(e){msg=e.message;if(!token)D=null}render()}
+const ACT={
+ refresh(){ok='';load()},
+ out(){sess.set('asoCmdTok','');token='';user=null;D=null;render()},
+ async run(){try{const r=await api('POST','/agents/run',{});ok='Checked. New findings: '+Object.values(r).reduce((a,x)=>a+x.new,0)+'.';msg='';await load(true)}catch(e){msg=e.message;render()}},
+ async accept(id){try{await api('POST','/agents/findings/'+encodeURIComponent(id)+'/accept',null,uid());ok='Done.';msg='';await load(true)}catch(e){msg=e.message;ok='';render()}},
+ async dismiss(id){const n=prompt('Why are you dismissing this? (optional)');if(n===null)return;try{await api('POST','/agents/findings/'+encodeURIComponent(id)+'/dismiss',{note:n});ok='Dismissed.';msg='';await load(true)}catch(e){msg=e.message;ok='';render()}}};
+if(token)load();else render();
+})();
+</script></body></html>

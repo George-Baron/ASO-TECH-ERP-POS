@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Online store</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#667085;--pri:#1f6feb;--ln:#e4e7ec;--ok:#12805c;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#10141a;--card:#181d25;--tx:#e8ebf0;--mu:#98a2b3;--ln:#2a313c;--pri:#5b9bff}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--ln);padding:10px 16px;display:flex;gap:10px;align-items:center}
+header h1{font-size:18px;margin:0;flex:0 0 auto}header input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--pri);color:#fff;cursor:pointer}button.g{background:transparent;color:var(--pri);border:1px solid var(--ln)}button:disabled{opacity:.5;cursor:default}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px}.cats button{white-space:nowrap;background:var(--card);color:var(--tx);border:1px solid var(--ln)}.cats button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.card .im{aspect-ratio:1;background:var(--bg);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--mu);overflow:hidden}.card img{width:100%;height:100%;object-fit:cover}
+.card b{font-size:15px}.pr{font-weight:700}.low{color:var(--bad);font-size:13px}.mu{color:var(--mu);font-size:14px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+dialog{border:0;border-radius:16px;padding:0;max-width:520px;width:calc(100% - 24px);background:var(--card);color:var(--tx)}dialog::backdrop{background:#0008}
+dialog .in{padding:18px;max-height:85vh;overflow:auto}
+label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mu)}input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+.q{display:inline-flex;align-items:center;gap:6px}.q button{padding:4px 10px}
+.err{color:var(--bad);margin:8px 0}.ok{color:var(--ok)}
+.steps{display:flex;gap:6px;margin:14px 0}.steps div{flex:1;text-align:center;font-size:12px;padding:8px 2px;border-radius:8px;background:var(--bg);color:var(--mu)}.steps .on{background:var(--ok);color:#fff}
+table{width:100%;border-collapse:collapse}td{padding:6px 0;border-bottom:1px solid var(--ln)}td:last-child{text-align:right}
+</style></head><body>
+<header><h1 id="shop">Online store</h1><input id="q" type="search" placeholder="Search products" aria-label="Search products"><button id="cartBtn" class="g">Cart (0)</button></header>
+<main id="main"></main>
+<dialog id="dlg"><div class="in" id="dlgin"></div></dialog>
+<script src="config.js"></script>
+<script>
+"use strict";
+const CFG=window.ASO_CONFIG||{},BASE=(CFG.url||'').replace(/\/$/,''),KEY=CFG.key||'';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'₦'+Number(n||0).toLocaleString('en-NG',{minimumFractionDigits:0,maximumFractionDigits:2});
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+const H={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
+async function api(path,opt){const r=await fetch(BASE+path,{headers:H,...opt});let d=null;try{d=await r.json()}catch(e){}if(!r.ok)throw new Error((d&&(d.message||d.error))||'Something went wrong. Please try again.');return d}
+let cart=store('cart')||[],cat='',term='',page=0,items=[],done=false;const PER=24;
+const saveCart=()=>{store('cart',cart);$('#cartBtn').textContent='Cart ('+cart.reduce((a,l)=>a+l.q,0)+')'};
+const safeImg=u=>/^https:\/\//.test(u||'')?u:'';
+const clean=t=>t.replace(/[*(),%\\"']/g,' ').trim().slice(0,60);
+async function load(reset){if(reset){page=0;items=[];done=false}
+  let u='/rest/v1/web_products?select=id,name,category,price,stock,img,descr&visible=eq.true&order=name&limit='+PER+'&offset='+page*PER;
+  if(cat)u+='&category=eq.'+encodeURIComponent(cat);const t=clean(term);if(t)u+='&name=ilike.'+encodeURIComponent('*'+t+'*');
+  try{const d=await api(u);items=items.concat(d);if(d.length<PER)done=true;page++;draw()}catch(e){$('#main').innerHTML='<p class="err">'+esc(e.message)+'</p>'}}
+async function loadCats(){try{const d=await api('/rest/v1/web_products?select=category&visible=eq.true&limit=2000');window.CATS=[...new Set(d.map(x=>x.category).filter(Boolean))].sort();draw()}catch(e){window.CATS=[]}}
+function draw(){if($('#main').dataset.view==='track')return;
+  const cats='<div class="cats"><button class="'+(cat?'':'on')+'" data-c="">All</button>'+(window.CATS||[]).map(c=>'<button class="'+(cat===c?'on':'')+'" data-c="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
+  const g=items.map(p=>{const inC=(cart.find(l=>l.id===p.id)||{q:0}).q,left=+p.stock;const im=safeImg(p.img);
+    return '<div class="card"><div class="im">'+(im?'<img loading="lazy" alt="" src="'+esc(im)+'">':'No picture')+'</div><b>'+esc(p.name)+'</b><div class="row"><span class="pr">'+money(p.price)+'</span>'+(left>0&&left<=5?'<span class="low">'+left+' left</span>':'')+'</div>'+(left>0?'<button data-add="'+esc(p.id)+'">'+(inC?'Add another ('+inC+')':'Add to cart')+'</button>':'<button disabled>Sold out</button>')+'</div>'}).join('');
+  $('#main').innerHTML=cats+(items.length?'<div class="grid">'+g+'</div>':'<p class="mu">'+(done?'No products found.':'Loading…')+'</p>')+(done?'':'<p style="text-align:center"><button class="g" id="more">Show more</button></p>');}
+$('#main').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.c!==undefined){cat=b.dataset.c;load(true)}else if(b.dataset.add){const p=items.find(x=>x.id===b.dataset.add);if(!p)return;const l=cart.find(x=>x.id===p.id);if(l){if(l.q+1>p.stock)return alert('Only '+p.stock+' available.');l.q++}else cart.push({id:p.id,name:p.name,price:+p.price,q:1,stock:+p.stock});saveCart();draw()}else if(b.id==='more')load(false)});
+let tm;$('#q').addEventListener('input',e=>{clearTimeout(tm);tm=setTimeout(()=>{term=e.target.value;$('#main').dataset.view='';load(true)},300)});
+const dlg=$('#dlg'),show=h=>{$('#dlgin').innerHTML=h;if(!dlg.open)dlg.showModal()};
+$('#cartBtn').onclick=cartView;
+function cartView(){const sub=cart.reduce((a,l)=>a+l.price*l.q,0);
+  show('<h2 style="margin-top:0">Your cart</h2>'+(cart.length?'<table>'+cart.map((l,i)=>'<tr><td>'+esc(l.name)+'<br><span class="mu">'+money(l.price)+'</span></td><td><span class="q"><button class="g" data-m="'+i+'">−</button>'+l.q+'<button class="g" data-p="'+i+'">+</button></span></td><td>'+money(l.price*l.q)+'</td></tr>').join('')+'</table><p class="row"><b>Items</b><b>'+money(sub)+'</b></p><p class="mu">Delivery is added at checkout. Prices are confirmed by the store when you order.</p><div class="row"><button class="g" data-x="close">Keep shopping</button><button data-x="checkout">Checkout</button></div>':'<p class="mu">Your cart is empty.</p><button class="g" data-x="close">Close</button>'))}
+dlg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.m!==undefined){const l=cart[+d.m];l.q--;if(l.q<=0)cart.splice(+d.m,1);saveCart();cartView();draw()}
+  else if(d.p!==undefined){const l=cart[+d.p];if(l.q+1>l.stock)return alert('Only '+l.stock+' available.');l.q++;saveCart();cartView();draw()}
+  else if(d.x==='close')dlg.close();else if(d.x==='checkout')checkout();else if(d.x==='back')cartView()});
+function ckey(){let k=store('ckey');if(!k){k=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2)).replace(/-/g,'').slice(0,40);store('ckey',k)}return k}
+function checkout(){const me=store('me')||{};
+  show('<h2 style="margin-top:0">Delivery details</h2><form id="cf"><label>Full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="'+esc(me.name||'')+'"></label><label>Phone number<input name="phone" required type="tel" autocomplete="tel" value="'+esc(me.phone||'')+'"></label><label>Email (optional)<input name="email" type="email" autocomplete="email" value="'+esc(me.email||'')+'"></label><label>Delivery address<textarea name="address" required minlength="5" maxlength="300" rows="2" autocomplete="street-address">'+esc(me.address||'')+'</textarea></label><label>City / area<input name="city" maxlength="60" value="'+esc(me.city||'')+'"></label><label>Note for the rider (optional)<input name="note" maxlength="300"></label><label>Payment<select name="pay"><option value="cod">Pay on delivery</option><option value="paystack">Pay now by card (Paystack)</option></select></label><div id="ce" class="err"></div><div class="row"><button type="button" class="g" data-x="back">Back</button><button id="place">Place order</button></div></form>');
+  $('#cf').onsubmit=async ev=>{ev.preventDefault();const f=new FormData(ev.target),btn=$('#place');btn.disabled=true;$('#ce').textContent='';
+    const body={client_key:ckey(),name:f.get('name'),phone:f.get('phone'),email:f.get('email'),address:f.get('address'),city:f.get('city'),note:f.get('note'),pay_method:f.get('pay'),items:cart.map(l=>({p:l.id,q:l.q}))};
+    try{const r=await api('/rest/v1/rpc/place_order',{method:'POST',body:JSON.stringify({payload:body})});
+      store('me',{name:body.name,phone:body.phone,email:body.email,address:body.address,city:body.city});const mine=store('orders')||[];mine.unshift({no:r.order_no,token:r.token});store('orders',mine.slice(0,20));
+      cart=[];saveCart();store('ckey',null);
+      if(r.pay_method==='paystack'){show('<h2>Taking you to payment…</h2><p class="mu">Order '+esc(r.order_no)+'</p>');try{const u=await fetch(BASE+'/functions/v1/paystack-init',{method:'POST',headers:H,body:JSON.stringify({order_no:r.order_no,token:r.token})}).then(x=>x.json());if(u&&/^https:\/\/(checkout\.paystack\.com|paystack\.com)\//.test(u.url||'')){location.href=u.url;return}throw new Error((u&&u.error)||'Payment could not start.')}catch(e){thanks(r,'We could not open the card page ('+e.message+'). Your order is saved; open the status page below to try again or pay on delivery.')}}
+      else thanks(r,'')}
+    catch(e){$('#ce').textContent=e.message;btn.disabled=false;load(true)}}}
+function thanks(r,warn){const url=location.pathname+'?track='+r.token;show('<h2 style="margin-top:0" class="ok">Order received</h2><p>Your order number is <b>'+esc(r.order_no)+'</b>. Total <b>'+money(r.total)+'</b>.</p>'+(warn?'<p class="err">'+esc(warn)+'</p>':'')+'<p class="mu">Keep this link to follow your order:</p><p><a href="'+esc(url)+'">'+esc(location.origin+url)+'</a></p><button data-x="close">Close</button>');load(true)}
+const STEPS=[['new','Received'],['confirmed','Confirmed'],['packed','Packing'],['out','On the way'],['delivered','Delivered']];
+async function track(tok){$('#main').dataset.view='track';$('#main').innerHTML='<p class="mu">Loading…</p>';
+  try{const o=await api('/rest/v1/rpc/track_order',{method:'POST',body:JSON.stringify({tok:tok})});if(!o){$('#main').innerHTML='<p class="err">Order not found. Check the link.</p><p><a href="'+esc(location.pathname)+'">Back to the store</a></p>';return}
+    const at=STEPS.findIndex(s=>s[0]===o.status);
+    $('#main').innerHTML='<h2>Order '+esc(o.order_no)+'</h2><p>Hello '+esc(o.first_name)+'. Total <b>'+money(o.total)+'</b> · '+(o.pay_method==='cod'?'pay on delivery':'card, '+esc(o.pay_status))+'</p>'+(o.status==='cancelled'?'<p class="err">This order was cancelled.</p>':'<div class="steps">'+STEPS.map((s,i)=>'<div class="'+(i<=at?'on':'')+'">'+s[1]+'</div>').join('')+'</div>')+'<table>'+(o.items||[]).map(i=>'<tr><td>'+esc(i.name)+'</td><td>× '+esc(i.q)+'</td></tr>').join('')+'</table><p><a href="'+esc(location.pathname)+'">Back to the store</a></p>'}
+  catch(e){$('#main').innerHTML='<p class="err">'+esc(e.message)+'</p>'}}
+(function init(){saveCart();if(!BASE||!KEY){$('#main').innerHTML='<p class="err">The store is not connected yet.</p>';return}
+  const t=new URLSearchParams(location.search).get('track');if(t&&/^[0-9a-f]{32}$/.test(t)){track(t);return}
+  loadCats();load(true)})();
+</script></body></html>
