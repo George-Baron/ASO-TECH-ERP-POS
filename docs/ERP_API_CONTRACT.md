@@ -112,3 +112,15 @@ Locked users (423) are refused by every server API, not only `/erp/v1`.
 | `/bank?acc`, `/bank/statement`, `/bank/match`, `/bank/reconcile`, `/bank/reconcile/:id/undo` | GET, POST | write: admin, accounts | finish refused unless the difference is zero (409 `ACC_REC_DIFF`) |
 
 Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.
+
+## Sales (`/erp/v1/sales`)
+| Path | Method | Roles | Notes |
+|---|---|---|---|
+| `/quotes`, `/quotes/:id` | GET, POST, PUT | write: admin, manager, sales | server prices; sales role max 10% discount; price change manager only with `priceReason` |
+| `/quotes/:id/send`, `/settle`, `/decide`, `/convert` | POST | admin, manager, sales | 409 `SAL_QUOTE_STATE`, `SAL_QUOTE_EXPIRED` |
+| `/orders`, `/orders/:id`, `/orders/:id/cancel` | GET, POST | admin, manager, sales | draft only; 409 `SAL_DO_PICKED` when stock is reserved |
+| `/orders/:id/deliver` | POST | admin, manager, sales | loaded orders only; 409 `SAL_CREDIT_LIMIT`, `SAL_PICK_MISMATCH`, `SAL_DO_STATE` |
+| `/invoices?customer&open`, `/statement/:customer` | GET | admin, manager, sales, accounts, warehouse | due and status from payments |
+| `/rules`, `/price?product&qty&customer` | GET, POST | rules write: admin, manager | |
+| `/report?from&to&branch` | GET | admin, manager, accounts, sales | |
+

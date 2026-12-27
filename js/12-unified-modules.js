@@ -7,9 +7,10 @@ function uniMake(id,title,srvFn,oldFn,srvLbl,oldLbl){
   if(typeof API==='undefined'||!API.configured())return oldFn();
   const v=UNI_VIEW[id]||'srv';
   return `<h2>${esc(title)}</h2><div class="tb"><button class="${v==='srv'?'':'b2'}" onclick="uniSwitch('${id}','srv')">${esc(srvLbl)}</button><button class="${v==='old'?'':'b2'}" onclick="uniSwitch('${id}','old')">${esc(oldLbl)}</button></div>`+strip(v==='srv'?srvFn():oldFn())}}
-{const poOld=poPage,whOld=wmsPage,mfOld=mfgPage,stOld=stockPage,acOld=acctPage;
+{const poOld=poPage,slOld=salesPage,qtOld=quotesPage,dsOld=dosPage,whOld=wmsPage,mfOld=mfgPage,stOld=stockPage,acOld=acctPage;
  window.poPage=uniMake('po','Purchases',psrvPage,poOld,'Orders, bills & prices','Other purchasing tools');
  window.stockPage=uniMake('stock','Inventory',sstockPage,stOld,'Stock & reservations','Transfers, counts & other tools');
+ window.salesPage=uniMake('sales','Sales',slPage,()=>{const v=UNI_VIEW.salesOld||'rep';return `<div class="tb"><button class="${v==='rep'?'':'b2'}" onclick="UNI_VIEW.salesOld='rep';render()">Sales report</button><button class="${v==='qt'?'':'b2'}" onclick="UNI_VIEW.salesOld='qt';render()">Quotations (older screen)</button><button class="${v==='do'?'':'b2'}" onclick="UNI_VIEW.salesOld='do';render()">Deliveries (older screen)</button></div>`+(v==='qt'?qtOld():v==='do'?dsOld():slOld()).replace(/<h2>[\s\S]*?<\/h2>/,'')},'Quotes, orders & invoices','Reports & older screens');
  window.wmsPage=uniMake('wms','Warehouse',whPage,whOld,'Warehouse operations','Tasks & other tools');
  window.mfgPage=uniMake('mfg','Manufacturing',mfPage,mfOld,'Production & planning','Other manufacturing tools');
  window.acctPage=uniMake('acct','Accounting',asrvPage,acOld,'Ledger & reports','Other accounting tools');}

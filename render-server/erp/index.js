@@ -11,6 +11,7 @@ import { makeInventory } from './inventory.js';
 import { makeProcurement } from './procurement.js';
 import { makeLedger } from './ledger.js';
 import { makeAccounting } from './accounting.js';
+import { makeSales } from './sales.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeProducts } from './products.js';
 
@@ -56,7 +57,8 @@ export function makeErp(pool) {
   const procurement = makeProcurement(pool, audit, approvals, ledger);
   const accounting = { ...makeAccounting(pool, audit, ledger), ...makeAccounting2(pool, audit, ledger) };
   const products = makeProducts(pool, audit);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting };
+  const sales = makeSales(pool, audit, approvals, ledger);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -156,6 +158,33 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (!r[2] && m === 'POST') return J(201, { ...(await V.adjustCreate(ctx, await body())), request_id: requestId });
           if (r[2] && r[3] === 'apply' && m === 'POST') return J(200, await V.adjustApply(ctx, r[2]));
         }
+      }
+      if (r[0] === 'sales') {
+        const V = svc.sales; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'quotes') {
+          if (!r[2] && m === 'GET') return J(200, await V.quoteList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.quoteCreate(ctx, await body())), request_id: requestId });
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.quoteGet(user, r[2]));
+          if (r[2] && !r[3] && (m === 'POST' || m === 'PUT')) return J(200, { ...(await V.quoteUpdate(ctx, r[2], await body())), request_id: requestId });
+          if (r[2] && r[3] === 'send' && m === 'POST') return J(200, { ...(await V.quoteSend(ctx, r[2])), request_id: requestId });
+          if (r[2] && r[3] === 'settle' && m === 'POST') return J(200, await V.quoteSettle(ctx, r[2]));
+          if (r[2] && r[3] === 'decide' && m === 'POST') return J(200, await V.quoteDecide(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'convert' && m === 'POST') return J(200, { ...(await V.quoteConvert(ctx, r[2])), request_id: requestId });
+        }
+        if (r[1] === 'orders') {
+          if (!r[2] && m === 'GET') return J(200, await V.orderList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.orderCreate(ctx, await body())), request_id: requestId });
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.orderGet(user, r[2]));
+          if (r[2] && !r[3] && (m === 'POST' || m === 'PUT')) return J(200, { ...(await V.orderUpdate(ctx, r[2], await body())), request_id: requestId });
+          if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.orderCancel(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'deliver' && m === 'POST') return J(200, { ...(await V.orderDeliver(ctx, r[2])), request_id: requestId });
+        }
+        if (r[1] === 'invoices' && !r[2] && m === 'GET') return J(200, await V.invoiceList(user, P));
+        if (r[1] === 'statement' && r[2] && m === 'GET') return J(200, await V.statement(user, decodeURIComponent(r[2])));
+        if (r[1] === 'rules' && !r[2] && m === 'GET') return J(200, await V.ruleList(user));
+        if (r[1] === 'rules' && !r[2] && m === 'POST') return J(200, await V.ruleSave(ctx, await body()));
+        if (r[1] === 'price' && m === 'GET') return J(200, await V.pricePreview(user, P));
+        if (r[1] === 'report' && m === 'GET') return J(200, await V.salesReport(user, P));
       }
       if (r[0] === 'accounting') {
         const A = svc.accounting; const P = Object.fromEntries(url.searchParams);
