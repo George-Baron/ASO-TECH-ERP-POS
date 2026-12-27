@@ -1,4 +1,4 @@
-/* Stock (server): stock figures, reservations, adjustments, valuation, expiry, reorder and data checks, all read from and written through the server.
+/* Inventory: stock figures, reservations, adjustments, valuation, expiry, reorder and data checks, all read from and written through the server.
    The browser shows what the server says and sends requests; it does not work out availability, value or approval state itself. */
 let SSK={tab:'avail',data:{},err:'',busy:false,q:''};
 const SSK_TABS=[['avail','Availability'],['val','Valuation'],['adj','Adjustments'],['res','Reservations'],['lots','Expiry'],['reo','Reorder'],['chk','Data checks']];
@@ -59,4 +59,4 @@ async function sskAdjSave(){
 async function sskApply(id){try{await API.post('/inventory/adjustments/'+id+'/apply',{});toast('Adjustment posted.');sskLoad('adj')}catch(e){toast(e.message)}}
 async function sskRelease(id){if(!confirm('Release this reservation?'))return;try{await API.post('/inventory/reservations/'+id+'/release',{});sskLoad('res')}catch(e){toast(e.message)}}
 function sstockPage(){
- return `<h2>Stock (server)</h2><p class="mu">Figures here are counted and checked on the server for branch <b>${esc((getById('branches',cur())||{}).name||cur())}</b>. Adjustments above your approval limit go to the Inbox for approval.</p><div class="tb" id="ssk_tabs">${sskTabs()}</div><div id="ssk_body">${sskBody()}</div>`}
+ return `<h2>Inventory</h2><p class="mu">Figures here are counted and checked on the server for branch <b>${esc((getById('branches',cur())||{}).name||cur())}</b>. Adjustments above your approval limit go to the Inbox for approval.</p><div class="tb" id="ssk_tabs">${sskTabs()}</div><div id="ssk_body">${sskBody()}</div>`}

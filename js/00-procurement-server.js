@@ -1,4 +1,4 @@
-/* Purchasing (server): purchase orders, vendor bills with 3-way match, vendor prices and purchase requests.
+/* Purchases: purchase orders, vendor bills with 3-way match, vendor prices and purchase requests.
    Totals, numbers, approval and matching are decided on the server. This page sends requests and shows the answers. */
 let PSV={tab:'po',data:{},err:'',busy:false,filter:''};
 const PSV_TABS=[['po','Purchase orders'],['bill','Vendor bills'],['ret','Returns to vendor'],['vp','Vendor prices'],['rq','Requests']];
@@ -73,4 +73,4 @@ function psvVp(){
 function psvVpSave(){const v=k=>document.getElementById(k).value;psvDo(()=>API.post('/procurement/prices',{vendorId:v('vp_v'),p:v('vp_p'),price:+v('vp_c'),minq:+v('vp_m'),from:v('vp_f'),to:v('vp_t')}),'Vendor price saved.')}
 function psvDec(id,d){let c='';if(d==='reject'){c=prompt('Reason for rejecting:');if(c===null)return}psvDo(()=>API.post('/procurement/requests/'+id+'/decide',{decision:d,comment:c}),'Done.')}
 function psvToPo(id){psvDo(()=>API.post('/procurement/requests/'+id+'/orders',{}),r=>'Created: '+r.orders.join(', '))}
-function psrvPage(){return `<h2>Purchasing (server)</h2><p class="mu">Orders, bills and prices are checked and numbered on the server. Orders above your approval limit go to the Inbox.</p><div class="tb" id="psv_tabs">${psvTabs()}</div><div id="psv_body">${psvBody()}</div>`}
+function psrvPage(){return `<h2>Purchases</h2><p class="mu">Orders, bills and prices are checked and numbered on the server. Orders above your approval limit go to the Inbox.</p><div class="tb" id="psv_tabs">${psvTabs()}</div><div id="psv_body">${psvBody()}</div>`}
