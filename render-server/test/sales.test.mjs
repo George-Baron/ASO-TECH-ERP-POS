@@ -132,3 +132,83 @@ test('invoices, payments reduce what is due, statement shows the credit limit, r
   assert.equal((await call('GET', SA + '/report', 'whs')).status, 403);
   assert.equal((await call('GET', SA + '/statement/C2', 'b2')).status, 200);
 });
+
+/* ---------- slice 2: returns, coupons, gift cards, recurring, web orders ---------- */
+await rec('accounts', '4020', { name: 'Sales returns', type: 'expense' }); await rec('accounts', '2300', { name: 'Gift cards', type: 'liability' }); await rec('accounts', '1010', { name: 'Bank', type: 'asset' }); await rec('accounts', '4100', { name: 'Services', type: 'income' });
+await rec('locations', 'RCV1', { name: 'RCV', type: 'receiving', branchId: 'B1' }); await rec('locations', 'QRT1', { name: 'QUAR', type: 'quarantine', branchId: 'B1' });
+const deliverInvoice = async (lines, cust = 'C1', gifts) => { const o = await loadedOrder(lines, cust); const d = await call('POST', SA + '/orders/' + o.id + '/deliver', 'sales', gifts ? { gifts } : {}); assert.equal(d.status, 200, JSON.stringify(d.body)); return d.body.invoice; };
+test('customer return: stock back, credit note posted, invoice due drops, over-return refused', async () => {
+  const inv = await deliverInvoice([{ p: 'P1', q: 10 }]);                                                // 1000 + 100 tax = 1100
+  const before = await onHand('P1', 'RCV1');
+  assert.equal((await call('POST', SA + '/returns', 'whs', { invoice: inv.id, reason: 'x', lines: [{ p: 'P1', q: 1 }] })).status, 403);
+  assert.equal((await call('POST', SA + '/returns', 'sales', { invoice: inv.id, lines: [{ p: 'P1', q: 1 }] })).status, 422);             // reason needed
+  assert.equal((await call('POST', SA + '/returns', 'sales', { invoice: inv.id, reason: 'x', lines: [{ p: 'P2', q: 1 }] })).body.code, 'SAL_NOT_ON_INVOICE');
+  const r = await call('POST', SA + '/returns', 'sales', { invoice: inv.id, reason: 'Defective', lines: [{ p: 'P1', q: 4 }] }); assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.match(r.body.return.no, /^RTN-MAIN-S-?\d{4}$/); assert.equal(r.body.return.total, 440); assert.equal(r.body.due, 660);
+  assert.equal(await onHand('P1', 'RCV1'), before + 4);
+  const j = (await sql(`select data from records where coll='journals' and data->>'ref'=$1`, [r.body.return.no])).rows[0].data;
+  assert.equal(j.lines.reduce((a, l) => a + (l.dr || 0), 0), j.lines.reduce((a, l) => a + (l.cr || 0), 0)); assert.equal(j.lines.find((l) => l.acc === '1100').cr, 440);
+  assert.equal((await call('POST', SA + '/returns', 'sales', { invoice: inv.id, reason: 'x', lines: [{ p: 'P1', q: 7 }] })).body.code, 'SAL_OVER_RETURN');      // only 6 left
+  const rl = await call('GET', SA + '/returns/returnable/' + inv.id, 'sales'); assert.equal(rl.body.lines[0].left, 6);
+  const dm = await call('POST', SA + '/returns', 'sales', { invoice: inv.id, reason: 'Broken', restock: 'damaged', lines: [{ p: 'P1', q: 1 }] }); assert.equal(dm.status, 201);
+  assert.equal(await onHand('P1', 'RCV1'), before + 4);                                                 // damaged goods are not put back
+  const qr = await call('POST', SA + '/returns', 'sales', { invoice: inv.id, reason: 'Check', restock: 'inspect', lines: [{ p: 'P1', q: 1 }] }); assert.equal(qr.status, 201); assert.equal(await onHand('P1', 'QRT1'), 1);
+});
+test('refund of a paid invoice: only what was paid above what is owed; credit note otherwise', async () => {
+  const inv = await deliverInvoice([{ p: 'P2', q: 4 }]);                                                // 200, no tax
+  const nr = await call('POST', SA + '/returns', 'sales', { invoice: inv.id, reason: 'Refund', method: '1000', lines: [{ p: 'P2', q: 1 }] }); assert.equal(nr.body.code, 'SAL_NO_REFUND');   // nothing paid yet
+  assert.equal((await call('POST', '/erp/v1/accounting/payments', 'acct', { kind: 'inv', doc: inv.id, amt: 200, acc: '1000' })).status, 201);
+  const r = await call('POST', SA + '/returns', 'sales', { invoice: inv.id, reason: 'Refund', method: '1000', lines: [{ p: 'P2', q: 2 }] }); assert.equal(r.status, 201, JSON.stringify(r.body)); assert.equal(r.body.refund, 100); assert.equal(r.body.due, 0);
+  const st = await call('GET', SA + '/invoices?customer=C1', 'sales'); assert.equal(st.body.rows.find((i) => i.id === inv.id).due, 0);
+});
+test('coupons: manager makes them; discount comes off net before tax; used-up and expired are refused; gift cards pay at delivery', async () => {
+  assert.equal((await call('POST', SA + '/vouchers/coupon', 'sales', { code: 'TEN', mode: 'pct', val: 10 })).status, 403);
+  assert.equal((await call('POST', SA + '/vouchers/coupon', 'mgr', { code: 'TEN', mode: 'pct', val: 10, max: 1 })).status, 201);
+  assert.equal((await call('POST', SA + '/vouchers/coupon', 'mgr', { code: 'TEN', mode: 'pct', val: 10 })).status, 409);
+  assert.equal((await call('POST', SA + '/vouchers/coupon', 'mgr', { code: 'OLD', mode: 'amt', val: 5, to: '2000-01-01' })).status, 201);
+  assert.equal((await call('GET', SA + '/vouchers/check?code=OLD&amount=100', 'sales')).body.ok, false);
+  const chk = await call('GET', SA + '/vouchers/check?code=TEN&amount=200', 'sales'); assert.equal(chk.body.discount, 20);
+  const o = await call('POST', SA + '/orders', 'sales', { branch: 'B1', custId: 'C1', coupon: 'TEN', lines: [{ p: 'P1', q: 10 }] }); assert.equal(o.status, 201, JSON.stringify(o.body));
+  assert.equal(o.body.order.net, 900); assert.equal(o.body.order.tax, 90); assert.equal(o.body.order.total, 990);                // 10% off 1000, tax on 900
+  assert.equal((await call('POST', SA + '/orders', 'sales', { branch: 'B1', custId: 'C1', coupon: 'TEN', lines: [{ p: 'P1', q: 1 }] })).body.code, 'SAL_COUPON');   // max uses 1, already held by the open order
+  assert.equal((await call('POST', SA + '/orders', 'sales', { branch: 'B1', custId: 'C1', coupon: 'NOPE', lines: [{ p: 'P1', q: 1 }] })).status, 422);
+  // sell a gift card and spend part of it on a delivery
+  assert.equal((await call('POST', SA + '/vouchers/gift', 'sales', { branch: 'B1', amt: 0 })).status, 422);
+  const g = await call('POST', SA + '/vouchers/gift', 'sales', { branch: 'B1', amt: 300, pay: '1000' }); assert.equal(g.status, 201); const code = g.body.voucher.code; assert.match(code, /^GC-[A-Z0-9]{8}$/);
+  const inv = await deliverInvoice([{ p: 'P2', q: 4 }], 'C1', [{ code, amt: 120 }]);                      // invoice 200, gift pays 120
+  const list = await call('GET', SA + '/vouchers', 'sales'); assert.equal(list.body.rows.find((v) => v.code === code).balance, 180);
+  const over = await loadedOrder([{ p: 'P2', q: 4 }]); assert.equal((await call('POST', SA + '/orders/' + over.id + '/deliver', 'sales', { gifts: [{ code, amt: 181 }] })).body.code, 'SAL_GIFT');
+  const il = await call('GET', SA + '/invoices?customer=C1', 'sales'); assert.equal(il.body.rows.find((i) => i.id === inv.id).due, 80);
+  assert.equal((await call('POST', SA + '/vouchers/' + g.body.voucher.id + '/switch', 'mgr', { on: false })).body.voucher.on, false);
+  assert.equal((await call('GET', SA + '/vouchers/check?code=' + code, 'sales')).body.ok, false);
+});
+test('recurring invoices: manager only, one invoice per template per run, the next date moves on', async () => {
+  const lines = [{ desc: 'Monthly support', q: 1, price: 500, tr: 10 }];
+  assert.equal((await call('POST', SA + '/recurring', 'sales', { branch: 'B1', customer: 'C1', lines })).status, 403);
+  assert.equal((await call('POST', SA + '/recurring', 'mgr', { branch: 'B1', customer: 'C1', lines: [{ desc: '', q: 1, price: 5 }] })).status, 422);
+  const t = await call('POST', SA + '/recurring', 'mgr', { branch: 'B1', customer: 'C1', every: 'month', next: '2020-01-01', lines }); assert.equal(t.status, 200);
+  const r1 = await call('POST', SA + '/recurring/run', 'mgr', {}); assert.equal(r1.body.count, 1); assert.equal(r1.body.made[0].invoice.total, 550); assert.match(r1.body.made[0].invoice.no, /^INV-MAIN-S-/);
+  const r2_ = await call('POST', SA + '/recurring/run', 'mgr', {}); assert.equal(r2_.body.count, 1);          // one invoice per template per run: it catches up a period at a time
+  const l = await call('GET', SA + '/recurring', 'sales'); assert.equal(l.body.rows[0].next, '2020-03-01'); assert.equal(l.body.rows[0].runs, 2);
+  assert.equal((await call('POST', SA + '/recurring/run', 'sales', {})).status, 403);
+});
+test('online-store orders: confirm makes a delivery order with the web prices; paid card orders arrive paid; cancel puts stock back', async () => {
+  assert.equal((await call('GET', SA + '/web', 'sales')).status, 409);                                // tables not installed yet
+  await sql(`create table public.web_products (id text primary key, stock numeric not null default 0, updated_at timestamptz default now())`);
+  await sql(`create table public.web_orders (id uuid primary key default gen_random_uuid(), order_no text unique not null, created_at timestamptz default now(), updated_at timestamptz default now(), status text not null default 'new', customer_name text not null, phone text not null, email text not null default '', address text not null, city text not null default '', note text default '', items jsonb not null, subtotal numeric not null, delivery_fee numeric not null default 0, total numeric not null, pay_method text not null default 'cod', pay_status text not null default 'unpaid', pay_ref text not null default '', erp_do text not null default '', erp_cust text not null default '')`);
+  await sql(`insert into public.web_products(id,stock) values ('P1', 5), ('P2', 5)`);
+  const mkw = async (no, status = 'new', paid = false) => (await sql(`insert into public.web_orders(order_no,customer_name,phone,address,city,items,subtotal,delivery_fee,total,pay_method,pay_status,pay_ref,status) values ($1,'Ada Web','0803 111 2222','12 Road','Lagos',$2,200,50,275,$3,$4,$5,$6) returning id`, [no, JSON.stringify([{ p: 'P2', q: 4, price: 50, name: 'Beans' }]), paid ? 'paystack' : 'cod', paid ? 'paid' : 'unpaid', paid ? 'PSK-1' : '', status])).rows[0].id;
+  const id1 = await mkw('W-1', 'new', true), id2 = await mkw('W-2'), id3 = await mkw('W-3', 'confirmed');
+  const l = await call('GET', SA + '/web?status=new', 'sales'); assert.equal(l.body.rows.length, 2);
+  assert.equal((await call('POST', SA + '/web/' + id3 + '/confirm', 'sales')).body.code, 'SAL_WEB_STATE');
+  const c = await call('POST', SA + '/web/' + id1 + '/confirm', 'sales'); assert.equal(c.status, 200, JSON.stringify(c.body)); assert.equal(c.body.order.webFee, 50); assert.equal(c.body.order.total, 250);
+  assert.equal((await sql(`select status, erp_do from public.web_orders where id=$1`, [id1])).rows[0].status, 'confirmed');
+  const cust = (await sql(`select count(*) c from records where coll='partners' and data->>'name'='Ada Web'`)).rows[0].c; assert.equal(cust, '1');
+  assert.equal((await call('POST', SA + '/web/' + id1 + '/confirm', 'sales')).status, 409);
+  await sql(`select public.wms_post_move('webseed',$1,'admin','B1','P2','DSP1',4,'adjust','seed',1,'',false)`, [ID.admin]);
+  await sql(`update records set data = data || $2::jsonb where coll='dos' and id=$1`, [c.body.order.id, JSON.stringify({ status: 'loaded', picks: [{ p: 'P2', q: 4, loc: 'BIN1', lot: '' }] })]);
+  const d = await call('POST', SA + '/orders/' + c.body.order.id + '/deliver', 'sales'); assert.equal(d.status, 200, JSON.stringify(d.body)); assert.equal(d.body.invoice.total, 250);
+  const il = await call('GET', SA + '/invoices?customer=' + c.body.order.custId, 'sales'); assert.equal(il.body.rows[0].due, 0); assert.equal(il.body.rows[0].status, 'paid');   // paid by card
+  const x = await call('POST', SA + '/web/' + id2 + '/cancel', 'sales'); assert.equal(x.status, 200); assert.equal((await sql(`select stock from public.web_products where id='P2'`)).rows[0].stock, '9');
+  assert.equal((await call('POST', SA + '/web/' + id2 + '/cancel', 'sales')).status, 409);
+});

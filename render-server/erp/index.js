@@ -177,7 +177,29 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] && !r[3] && m === 'GET') return J(200, await V.orderGet(user, r[2]));
           if (r[2] && !r[3] && (m === 'POST' || m === 'PUT')) return J(200, { ...(await V.orderUpdate(ctx, r[2], await body())), request_id: requestId });
           if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.orderCancel(ctx, r[2], await body()));
-          if (r[2] && r[3] === 'deliver' && m === 'POST') return J(200, { ...(await V.orderDeliver(ctx, r[2])), request_id: requestId });
+          if (r[2] && r[3] === 'deliver' && m === 'POST') return J(200, { ...(await V.orderDeliver(ctx, r[2], await body())), request_id: requestId });
+        }
+        if (r[1] === 'returns') {
+          if (!r[2] && m === 'GET') return J(200, await V.returnList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.returnCreate(ctx, await body())), request_id: requestId });
+          if (r[2] === 'returnable' && r[3] && m === 'GET') return J(200, await V.returnable(user, decodeURIComponent(r[3])));
+        }
+        if (r[1] === 'vouchers') {
+          if (!r[2] && m === 'GET') return J(200, await V.voucherList(user));
+          if (r[2] === 'coupon' && m === 'POST') return J(201, await V.couponCreate(ctx, await body()));
+          if (r[2] === 'gift' && m === 'POST') return J(201, { ...(await V.giftSell(ctx, await body())), request_id: requestId });
+          if (r[2] === 'check' && m === 'GET') return J(200, await V.voucherCheck(user, P));
+          if (r[2] && r[3] === 'switch' && m === 'POST') return J(200, await V.voucherSwitch(ctx, r[2], await body()));
+        }
+        if (r[1] === 'recurring') {
+          if (!r[2] && m === 'GET') return J(200, await V.recurringList(user));
+          if (!r[2] && m === 'POST') return J(200, await V.recurringSave(ctx, await body()));
+          if (r[2] === 'run' && m === 'POST') return J(200, await V.recurringRun(ctx, await body()));
+        }
+        if (r[1] === 'web') {
+          if (!r[2] && m === 'GET') return J(200, await V.webList(user, P));
+          if (r[2] && r[3] === 'confirm' && m === 'POST') return J(200, await V.webConfirm(ctx, r[2]));
+          if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.webCancel(ctx, r[2]));
         }
         if (r[1] === 'invoices' && !r[2] && m === 'GET') return J(200, await V.invoiceList(user, P));
         if (r[1] === 'statement' && r[2] && m === 'GET') return J(200, await V.statement(user, decodeURIComponent(r[2])));

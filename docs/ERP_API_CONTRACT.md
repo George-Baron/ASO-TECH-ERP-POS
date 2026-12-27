@@ -123,4 +123,7 @@ Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.
 | `/invoices?customer&open`, `/statement/:customer` | GET | admin, manager, sales, accounts, warehouse | due and status from payments |
 | `/rules`, `/price?product&qty&customer` | GET, POST | rules write: admin, manager | |
 | `/report?from&to&branch` | GET | admin, manager, accounts, sales | |
-
+| `/returns`, `/returns/returnable/:invoice` | GET, POST | write: admin, manager, sales | 409 `SAL_OVER_RETURN`, `SAL_OVER_CREDIT`, `SAL_NO_REFUND`, `SAL_RMA`, `SAL_NO_LOCATION` |
+| `/vouchers`, `/vouchers/coupon`, `/vouchers/gift`, `/vouchers/check`, `/vouchers/:id/switch` | GET, POST | coupon and switch: admin, manager; gift sale: admin, manager, sales | |
+| `/recurring`, `/recurring/run` | GET, POST | write: admin, manager | one invoice per template per run |
+| `/web`, `/web/:id/confirm`, `/web/:id/cancel` | GET, POST | admin, manager, sales | 409 `SAL_NO_WEB` when the store tables are not installed |

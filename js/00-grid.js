@@ -16,7 +16,7 @@ SG.paint=id=>{const t=document.getElementById('sg_t_'+id),b=document.getElementB
 SG.tab=id=>SG.mods[id].tabs.find(t=>t.id===SG.st[id].tab);
 SG.opts=m=>({version:m.version,branch:(typeof cur==='function'?cur():undefined)});
 SG.load=async id=>{const m=SG.mods[id],s=SG.st[id],t=SG.tab(id);s.busy=true;s.err='';SG.paint(id);
- try{const d={};for(const [k,p] of Object.entries(t.get)){try{d[k]=await API.get(typeof p==='function'?p():p,SG.opts(m));if(t.post&&t.post[k])d[k]=t.post[k](d[k])}catch(e){if(Object.keys(t.get).length===1)throw e;d[k]={_err:e.message}}}s.data[t.id]=d}catch(e){s.err=e.message}
+ try{const d={};for(const [k,p] of Object.entries(t.get)){try{const pv=typeof p==='function'?p():p,ps=typeof pv==='object'?pv.p:pv,o=SG.opts(m);if(typeof pv==='object'&&pv.v)o.version=pv.v;d[k]=await API.get(ps,o);if(t.post&&t.post[k])d[k]=t.post[k](d[k])}catch(e){if(Object.keys(t.get).length===1)throw e;d[k]={_err:e.message}}}s.data[t.id]=d}catch(e){s.err=e.message}
  s.busy=false;SG.paint(id)};
 SG.table=(id,t,k,rows)=>{const cols=SG.cols(rows,(t.cols||{})[k]),acts=(t.row||{})[k]||[];
  if(!rows.length)return '<p class="mu">Nothing here yet.</p>';
@@ -37,9 +37,9 @@ SG.form=(title,fields,go)=>{window._sgGo=go;modal(`<h3>${esc(title)}</h3>${field
 SG.formGo=n=>{const v=[];for(let i=0;i<n;i++){const e=document.getElementById('sgf'+i);if(e.querySelector&&e.querySelector('.sgl'))v.push([...e.querySelectorAll('.sgl')].map(r=>({p:r.querySelector('.sgl_p').value,q:+r.querySelector('.sgl_q').value,d:+r.querySelector('.sgl_d').value||0})).filter(l=>l.p&&l.q>0));else v.push(e.value.trim())}window._sgGo(v)};
 SG.do=async(id,fn,okMsg)=>{const m=SG.mods[id],s=SG.st[id];try{const r=await fn(SG.opts(m));closeM();s.err='';s.ok=typeof okMsg==='function'?okMsg(r):(okMsg||'Done.');await SG.load(id)}catch(e){s.err=e.message;s.ok='';SG.paint(id);toast(e.message)}};
 SG.key=()=>'sg-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
-SG.send=(id,path,body,okMsg)=>SG.do(id,o=>API.post(path,body,Object.assign({idempotencyKey:SG.key()},o)),okMsg);
+SG.send=(id,path,body,okMsg,ver)=>SG.do(id,o=>API.post(path,body,Object.assign({idempotencyKey:SG.key()},o,ver?{version:ver}:{})),okMsg);
 SG.act=(id,k,i,j)=>{const t=SG.tab(id),row=SG.rows(SG.st[id].data[t.id][k])[i],a=t.row[k][j];
- const run=v=>SG.send(id,a.path(row),a.body?a.body(row,v||[]):{},a.ok);
+ if(a.fn)return a.fn(row);const run=v=>SG.send(id,a.path(row),a.body?a.body(row,v||[]):{},a.ok,a.version);
  if(a.confirm&&!confirm(a.confirm))return;
  if(a.fields&&a.fields.length)SG.form(a.label,a.fields,run);else run()};
-SG.mk=(id,j)=>{const a=SG.tab(id).make[j],go=v=>SG.send(id,a.path,a.body(v),a.ok);if(a.fields.length)SG.form(a.label,a.fields,go);else go([])};
+SG.mk=(id,j)=>{const a=SG.tab(id).make[j],go=v=>SG.send(id,a.path,a.body(v),a.ok,a.version);if(a.fields.length)SG.form(a.label,a.fields,go);else go([])};
