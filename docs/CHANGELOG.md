@@ -351,6 +351,14 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - `erp/accounting.js`; routes under `/erp/v1/accounting`: chart of accounts (type locked once an account has postings, switch off instead of delete), manual journals (balanced, known and active accounts, description required, server numbers `JE-<branch>-S-0001`), reversals (once only, a reversal cannot be reversed, reason required, original never touched), fiscal periods (generate a year, close only ended periods and in order, reopen by an administrator with a reason; posting into a closed period is refused for every service), payments against vendor bills and customer invoices (overpayment refused, credits counted, cash or bank accounts only), trial balance and account statement with opening and running balance, journal search.
 - There is no route to edit or delete a journal. Tests: `accounting.test.mjs` (6), `tests/accounting_page_test.py` (9 checks), both in the gate. Page: `js/00-accounting-server.js`.
 
+## Warehouse and Manufacturing in the main menu
+- New menu entries Warehouse and Manufacturing (the old browser versions stay on a second button). Built on a small shared toolkit (`js/00-grid.js`): each module is a set of tabs, each tab a list read from the server with row buttons and a "new" form; the server decides who may do what and the screen shows its refusal in plain words.
+- Warehouse (`js/00-warehouse-server.js`, `/wms/v1`): status and switches, receiving (orders waiting, put-away queue, advance notices), picking (reserve, release, waves), packing and shipping (shipments, pallets, carriers), counts, replenishment, quality holds and inspection decisions, returns and credit notes, locations and docks, stock by bin and ledger check, alerts and assistants.
+- Manufacturing (`js/00-manufacturing-server.js`, `/mfg/v1`): factory overview and alerts, production orders (create, release, finish, close, cancel), recipes (components, submit, approve by a different person, new draft) and routings, planning (master schedule, material planning run, capacity), shop floor (work in progress, downtime), quality, maintenance, reports.
+- `API` client takes a `version` option so one client serves `/erp/v1`, `/wms/v1` and `/mfg/v1`.
+- Test: `tests/warehouse_mfg_page_test.py` (added to the gate); the test server now installs the five manufacturing SQL files.
+- Not yet on these screens: scanning flows (use the Scan page on phones), routing editor, MPS line editing, quality plan forms, subcontracting and per-operation floor reporting (the Shop floor page still covers those).
+
 ## One entry per module
 - The menu no longer has separate "(server)" entries. Purchases, Inventory and Accounting each show the server-checked screens first and the older tools on a second button (`js/12-unified-modules.js`). Without a server address in config.js the older screen shows alone.
 

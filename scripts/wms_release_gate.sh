@@ -23,6 +23,7 @@ run "approval inbox page (real gateway, real browser)" bash -c 'timeout 200 pyth
 run "stock (server) page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/stock_server_page_test.py'
 run "purchasing (server) page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/procurement_page_test.py'
 run "accounting (server) page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/accounting_page_test.py'
+run "warehouse and manufacturing pages (real gateway, real browser)" bash -c 'timeout 200 python3 tests/warehouse_mfg_page_test.py'
 run "sign-in history and lock panel (real gateway, real browser)" bash -c 'timeout 200 python3 tests/identity_panel_test.py'
 run "sync safety (remembered sync, retry, 24h warning, server check, auto roll-over)" bash -c 'cd tests && timeout 200 python3 sync_safety_test.py'
 run "stock index stays correct when updated incrementally" bash -c 'cd tests && timeout 200 python3 memo_incremental_test.py'

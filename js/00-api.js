@@ -26,7 +26,7 @@ const API=(()=>{
      const tk=await A.token(false);
      const h={'x-request-id':rq,'x-source':'web'};if(tk)h.authorization='Bearer '+tk;if(body!==undefined)h['content-type']='application/json';if(opts.idempotencyKey)h['idempotency-key']=opts.idempotencyKey;
      if(opts.branch)h['x-branch']=opts.branch;
-     const r=await fetch(base()+'/'+A.version+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body),signal:ctl.signal});
+     const r=await fetch(base()+'/'+(opts.version||A.version)+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body),signal:ctl.signal});
      clearTimeout(to);
      if(r.status===401&&!refreshed){refreshed=true;let nt='';try{nt=await A.token(true)}catch(e){}if(nt){i--;continue}expired=true;throw A.err('SESSION_EXPIRED','Your session has ended. Please sign in again.',401,rq)}
      if([502,503,504].includes(r.status)&&i<tries-1){await sleep(400*(i+1));continue}

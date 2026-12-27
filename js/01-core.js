@@ -151,7 +151,7 @@ function migrate(){COLL.forEach(c=>S[c]=S[c]||[]);S.seq=S.seq||{};S.settings=Obj
  S.accounts.forEach(a=>{if(a.bank===undefined&&(a.id==='1000'||a.id==='1010'))a.bank=true})}
 
 /* ============ shell ============ */
-const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['web','Online store'],['work','Worker mode'],['rest','Restaurant'],['desk','Helpdesk'],['vouch','Coupons & gifts'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse tasks'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['inbox','Inbox'],['set','Settings']];
+const NAV=[['dash','Dashboard'],['ops','Operations'],['pos','POS'],['sales','Sales'],['po','Purchases'],['stock','Inventory'],['web','Online store'],['work','Worker mode'],['rest','Restaurant'],['desk','Helpdesk'],['vouch','Coupons & gifts'],['mfg','Manufacturing'],['qm','Quality'],['wms','Warehouse'],['proj','Projects'],['bi','Insights'],['crm','CRM'],['hr','HR & Payroll'],['dos','Deliveries'],['quotes','Quotations'],['ret','Returns'],['prods','Products'],['partners','Contacts'],['acct','Accounting'],['studio','Studio'],['inbox','Inbox'],['set','Settings']];
 const IC={
 asrv:'<path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/>',
 psrv:'<path d="M6 2l-3 4v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
