@@ -421,3 +421,8 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - New page `js/00-stock-server.js` (menu: Stock (server)): availability, valuation (average or FIFO), adjustments (approval-aware), reservations, expiry, reorder, data checks. Everything shown is counted by the server.
 - Old Inventory screens are untouched. The browser still posts stock for flows that have not been moved yet; each flow moves with its module (receipts with Procurement, deliveries with Sales).
 - Test: `tests/stock_server_page_test.py` (11 checks), added to the release gate.
+
+## Reporting on the server
+- `render-server/erp/reports.js`, routes `/erp/v1/insights/{kpis,receivables,payables,cash,sales/product|customer|branch}` (read-only, role and branch limited). Aged receivables and payables (net of payments and credit notes, as of any date), sales by product, customer and branch with margin (till sales plus delivered orders), cash and bank from the journals, and a key-figures page.
+- App: new **Reports** menu entry (`js/00-reports-server.js`). Tests: `render-server/test/reports.test.mjs` (4), `tests/reports_page_test.py`.
+- Not built: saved/scheduled reports, CSV/PDF export, chart views, FX and analytic-account reports. Delivered-order cost uses the product cost.

@@ -18,6 +18,7 @@ import { makeHr } from './hr.js';
 import { makeProjects } from './projects.js';
 import { makeHelpdesk } from './helpdesk.js';
 import { makeLogistics } from './logistics.js';
+import { makeReports } from './reports.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeProducts } from './products.js';
 
@@ -70,7 +71,8 @@ export function makeErp(pool) {
   const projects = makeProjects(pool, audit);
   const helpdesk = makeHelpdesk(pool, audit);
   const logistics = makeLogistics(pool, audit, sales);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr, projects, helpdesk, logistics };
+  const reports = makeReports(pool);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr, projects, helpdesk, logistics, reports };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -259,6 +261,14 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         const rows = (await pool.query(`select id::text as id, name, role, branch_id from profiles where company_id = $1 and active order by name`, [user.company])).rows;
         const only = url.searchParams.get('roles') ? String(url.searchParams.get('roles')).split(',') : null;
         return J(200, { rows: rows.filter((x) => (!only || only.includes(x.role)) && (user.branch === 'ALL' || !user.branch || x.branch_id === 'ALL' || x.branch_id === user.branch)) });
+      }
+      if (r[0] === 'insights' && m === 'GET') {
+        const V = svc.reports; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'kpis') return J(200, await V.kpis(user, P));
+        if (r[1] === 'receivables') return J(200, await V.aged(user, P, 'receivables'));
+        if (r[1] === 'payables') return J(200, await V.aged(user, P, 'payables'));
+        if (r[1] === 'cash') return J(200, await V.cash(user, P));
+        if (r[1] === 'sales' && ['product', 'customer', 'branch'].includes(r[2])) return J(200, await V.salesBy(user, P, r[2]));
       }
       if (r[0] === 'pos') {
         const V = svc.pos; const P = Object.fromEntries(url.searchParams);

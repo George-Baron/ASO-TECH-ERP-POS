@@ -202,3 +202,12 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/logistics/fuel` | GET / POST | view / plan roles | odometer cannot go backwards |
 | `/logistics/report` | GET | non-driver view roles | trips, success rate, km, fuel, cost per km, litres per 100 km |
 | `/staff?roles=a,b` | GET | admin, manager, sales, accounts, warehouse, purchasing | active staff with real ids for pickers |
+
+## Reports (`/erp/v1/insights`, GET only)
+| Path | Roles | Notes |
+|---|---|---|
+| `/insights/kpis` | admin, manager, accounts | sales today and month, income, expenses, profit, receivables, payables, cash, inventory value, overdue tickets, open leads |
+| `/insights/receivables`, `/payables?asof=&branch=` | admin, manager, accounts | ageing buckets current, 31-60, 61-90, 90+ per party |
+| `/insights/cash?asof=&branch=` | admin, manager, accounts | accounts 1000, 1010 and bank-flagged accounts |
+| `/insights/sales/product|customer|branch?from=&to=&limit=` | admin, manager, accounts, sales | revenue before tax, cost, margin; 422 on bad dates |
+Users tied to one branch always get their own branch only.
