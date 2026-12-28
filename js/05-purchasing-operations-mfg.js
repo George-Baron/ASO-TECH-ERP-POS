@@ -212,7 +212,7 @@ function opsPage(){const tabs=[['home','Command centre'],['tasks','Tasks'],['app
  return `<h2>Operations</h2>${ro()}<div class="tabs">${tabs.map(t=>`<button class="${opsTab===t[0]?'on':''}" onclick="opsTab='${t[0]}';render()">${t[1]}</button>`).join('')}</div>${body}`}
 
 /* ============ Phase 3: manufacturing and quality ============ */
-ACCTS.push(['5110','Production Scrap','expense'],['5500','Production Costs Applied','expense'],['2300','Payroll Payable','liability'],['2310','Payroll Deductions Payable','liability']);
+ACCTS.push(['5110','Production Scrap','expense'],['5500','Production Costs Applied','expense'],['2320','Salaries Payable','liability'],['2310','Payroll Deductions Payable','liability']);
 ['boms','mos','qcs','ncrs','employees','attend','leaves','payruns','leads','comms','companies'].forEach(c=>{if(!COLL.includes(c))COLL.push(c)});
 Object.keys(ROLES).forEach(k=>{if(['manager','warehouse'].includes(k))ROLES[k].p.push('v:mfg','mfg.manage','v:qm','qm.manage');if(['purchasing','accounts'].includes(k))ROLES[k].p.push('v:mfg','v:qm')});
 const bomFor=p=>S.boms.find(b=>b.p===p&&b.active!==false);
@@ -359,8 +359,8 @@ function payStep(id,step){if(!need('hr.manage'))return;const p=S.payruns.find(x=
  try{
  if(step==='verify'){if(p.status!=='draft')throw new Error('Only a draft can be verified.');if(p.preparedBy===U.id&&hrApprovers()>1)throw new Error('The person who prepared the payroll cannot verify it. Ask another HR manager.');p.status='verified';p.verifiedBy=U.id;p.verifiedName=U.name;if(p.preparedBy===U.id)p.selfVerified=true}
  else if(step==='post'){if(p.status!=='verified')throw new Error('Verify the payroll before posting it.');const d=pmEnd(p.month)<today()?pmEnd(p.month):today();
-  je('Payroll '+p.no,'Salaries for '+p.month,[{acc:'6020',dr:p.totals.gross},{acc:'2300',cr:p.totals.net},{acc:'2310',cr:r2(p.totals.pension+p.totals.tax)}],{date:d});p.status='posted';p.postedOn=today();p.postedBy=U.name}
- else if(step==='pay'){if(p.status!=='posted')throw new Error('Post the payroll before paying it.');const acc=$('#py_a')?$('#py_a').value:'1010';je('Payroll paid '+p.no,'Salaries paid '+p.month,[{acc:'2300',dr:p.totals.net},{acc:acc,cr:p.totals.net}]);p.status='paid';p.paidOn=today();p.paidFrom=acc}
+  je('Payroll '+p.no,'Salaries for '+p.month,[{acc:'6020',dr:p.totals.gross},{acc:'2320',cr:p.totals.net},{acc:'2310',cr:r2(p.totals.pension+p.totals.tax)}],{date:d});p.status='posted';p.postedOn=today();p.postedBy=U.name}
+ else if(step==='pay'){if(p.status!=='posted')throw new Error('Post the payroll before paying it.');const acc=$('#py_a')?$('#py_a').value:'1010';je('Payroll paid '+p.no,'Salaries paid '+p.month,[{acc:'2320',dr:p.totals.net},{acc:acc,cr:p.totals.net}]);p.status='paid';p.paidOn=today();p.paidFrom=acc}
  else if(step==='cancel'){if(p.status==='posted'||p.status==='paid')throw new Error('A posted payroll cannot be cancelled. Post a correcting journal instead.');p.status='cancelled'}
  touch(p);log('payroll '+step,p.no);save();payView(id);render()}catch(e){alert(e.message)}}
 function payCsv(id){const p=S.payruns.find(x=>x.id===id);dlCsv('payroll-'+p.month+'.csv',[['Employee','Monthly salary','Days deducted','Deduction','Gross earned','Pension','Tax','Net pay']].concat(p.lines.map(l=>[l.name,l.salary,l.offDays,l.deduct,l.gross,l.pension,l.tax,l.net])))}

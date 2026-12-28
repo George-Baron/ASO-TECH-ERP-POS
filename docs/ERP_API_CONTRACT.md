@@ -150,3 +150,20 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/crm/pipeline` | GET | view | | stages, openValue, forecast, overdue, winRate | 403 |
 | `/crm/customers` | GET | view | | `{rows[{id,name,orders,total,last,contacts}]}` | 403 |
 | `/crm/customers/:id/contacts` | GET / POST | view / sales+ | `{kind, text, next?, branch?}` | contact history / `{contact}` | 404, 422 |
+
+## HR and payroll (`/erp/v1/hr`) - administrators and managers only
+| Path | Method | Body | Result | Errors |
+|---|---|---|---|---|
+| `/hr/employees` | GET / POST | `{name, title?, salary, start, end?, phone?, email?, branchId}` | rows / `{employee}` 201 | 403, 422 `HR_NAME/HR_BAD_SALARY/HR_BAD_DATE` |
+| `/hr/employees/:id` | POST / PUT | any of the above | `{employee}` (salary history appended) | 403, 404, 422 |
+| `/hr/attendance?date=&branch=` | GET | | `{date, rows[{emp,name,status}]}` | 403 |
+| `/hr/attendance` | POST | `{emp, date, status: present/late/absent/leave/off or '' to clear}` | `{attendance}` | 409 `HR_PAY_LOCKED`, 422 `HR_FUTURE/HR_NOT_EMPLOYED/HR_BAD_STATUS` |
+| `/hr/leaves` | GET / POST | `{emp, type, from, to, reason?}` | rows / `{leave}` | 409 `HR_LEAVE_OVERLAP/HR_PAY_LOCKED`, 422 |
+| `/hr/leaves/:id/decide` | POST | `{decision: approve/reject}` | `{leave}` | 409 `HR_LEAVE_DONE/HR_LEAVE_OVERLAP` |
+| `/hr/payroll` | GET / POST | `{branch?, month: YYYY-MM}` | rows / `{payroll}` (server-calculated) | 409 `HR_PAY_EXISTS`, 422 `HR_FUTURE/HR_NO_STAFF/HR_BAD_MONTH` |
+| `/hr/payroll/:id` | GET | | `{payroll}` | 403, 404 |
+| `/hr/payroll/:id/verify` | POST | | `{payroll}` | 403 `HR_SAME_PERSON`, 409 `HR_BAD_STATE` |
+| `/hr/payroll/:id/post` | POST | | posts journal 6020 / 2320 / 2310 | 409, 422 `ACC_PERIOD_CLOSED` |
+| `/hr/payroll/:id/pay` | POST | `{account: 1010 or 1000}` | clears 2320 | 409, 422 `HR_BAD_ACCOUNT` |
+| `/hr/payroll/:id/cancel` | POST | `{reason?}` | draft or verified only | 409 |
+| `/hr/summary` | GET | | headcount, salary bill, pending leave, open payroll | 403 |

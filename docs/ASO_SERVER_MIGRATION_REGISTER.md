@@ -26,7 +26,7 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 | 7 | CRM | S (built) | leads, comms, points | 05 | `/erp/v1/crm` (leads, pipeline, customers, contacts) | (covered inside other tests) | M | 0 |
 | 8 | Manufacturing | S (new) + B (old) | boms, mos | 05 | about 92 routes, 38 tables | mfg_page, shopfloor_page, mfg server suites | M (retire browser copy) | 0, 1 |
 | 9 | Quality | S (inside mfg) + B | qcs, ncrs | 05 | `mfg_qc_plan`, `mfg_inspection`, `mfg_ncr`, `mfg_capa` | mfg suites | M | 8 |
-| 10 | HR | B | employees, attend, leaves, applicants, jobs | 05, 10 | none | helpdesk_recruitment, recruit_links | L | 0 |
+| 10 | HR | S (built; recruitment still browser) | employees, attend, leaves, applicants, jobs | 05, 10 | `/erp/v1/hr` (employees, attendance, leave, payroll) | helpdesk_recruitment, recruit_links | L | 0 |
 | 11 | Payroll | B | payruns, ptime | 05 | none | (none dedicated) | L | 10, 4 |
 | 12 | Projects | B | projects, tasks, ptime | 06 | none | (none dedicated) | M | 0 |
 | 13 | Helpdesk | B | tickets | 09 | none | helpdesk_recruitment | M | 0 |

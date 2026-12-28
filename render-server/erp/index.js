@@ -14,6 +14,7 @@ import { makeAccounting } from './accounting.js';
 import { makeSales } from './sales.js';
 import { makePos } from './pos.js';
 import { makeCrm } from './crm.js';
+import { makeHr } from './hr.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeProducts } from './products.js';
 
@@ -62,7 +63,8 @@ export function makeErp(pool) {
   const sales = makeSales(pool, audit, approvals, ledger);
   const pos = makePos(pool, audit, ledger);
   const crm = makeCrm(pool, audit);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm };
+  const hr = makeHr(pool, audit, ledger);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -271,6 +273,30 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] && r[3] === 'contacts' && m === 'GET') return J(200, await V.custContacts(user, r[2]));
           if (r[2] && r[3] === 'contacts' && m === 'POST') return J(201, await V.custContact(ctx, r[2], await body()));
         }
+      }
+      if (r[0] === 'hr') {
+        const V = svc.hr; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'employees') {
+          if (!r[2] && m === 'GET') return J(200, await V.empList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.empCreate(ctx, await body())), request_id: requestId });
+          if (r[2] && m !== 'GET') return J(200, await V.empUpdate(ctx, r[2], await body()));
+        }
+        if (r[1] === 'attendance') {
+          if (m === 'GET') return J(200, await V.attList(user, P));
+          if (m === 'POST') return J(200, await V.attMark(ctx, await body()));
+        }
+        if (r[1] === 'leaves') {
+          if (!r[2] && m === 'GET') return J(200, await V.leaveList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await V.leaveRequest(ctx, await body()));
+          if (r[2] && r[3] === 'decide' && m === 'POST') return J(200, await V.leaveDecide(ctx, r[2], await body()));
+        }
+        if (r[1] === 'payroll') {
+          if (!r[2] && m === 'GET') return J(200, await V.payList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.payPrepare(ctx, await body())), request_id: requestId });
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.payGet(user, r[2]));
+          if (r[2] && r[3] && m === 'POST') return J(200, await V.payStep(ctx, r[2], r[3], await body()));
+        }
+        if (r[1] === 'summary' && m === 'GET') return J(200, await V.summary(user, P));
       }
       if (r[0] === 'procurement') {
         const V = svc.procurement; const P = Object.fromEntries(url.searchParams);
