@@ -127,3 +127,13 @@ Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.
 | `/vouchers`, `/vouchers/coupon`, `/vouchers/gift`, `/vouchers/check`, `/vouchers/:id/switch` | GET, POST | coupon and switch: admin, manager; gift sale: admin, manager, sales | |
 | `/recurring`, `/recurring/run` | GET, POST | write: admin, manager | one invoice per template per run |
 | `/web`, `/web/:id/confirm`, `/web/:id/cancel` | GET, POST | admin, manager, sales | 409 `SAL_NO_WEB` when the store tables are not installed |
+
+## POS gateway (`/erp/v1/pos`)
+| Path | Method | Roles | Body / query | Result | Errors |
+|---|---|---|---|---|---|
+| `/pos/catalogue?branch=` | GET | admin, manager, sales, accounts | | `{taxRate, rules, products[{id,sku,barcode,name,price,tax,packs,onShop}]}` (no cost) | 403 |
+| `/pos/sales` | POST | admin, manager, sales | `{branch, sales[<=100]}` | `{accepted, duplicate, rejected, results[{id,status,no,invoiceNo?,exceptions[],code?,error?}]}` | 403, 422 |
+| `/pos/exceptions?status=open` | GET | admin, manager, sales, accounts | | `{rows}` | 403 |
+| `/pos/exceptions/:id/resolve` | POST | admin, manager | `{note}` | `{exception}` | 403, 404, 409, 422 |
+| `/pos/summary?branch=&date=` | GET | admin, manager, sales, accounts | | counts, total, tax, byMethod, openExceptions | 403 |
+Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALANCED, POS_UNDERPAID, POS_BAD_PAY, POS_BRANCH, POS_DUP_NO, POS_NO_SHOP, POS_CREDIT_CUSTOMER, POS_NO_CUSTOMER, ACC_PERIOD_CLOSED, ACC_NO_ACCOUNT`.

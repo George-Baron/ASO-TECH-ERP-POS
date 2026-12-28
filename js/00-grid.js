@@ -42,4 +42,4 @@ SG.act=(id,k,i,j)=>{const t=SG.tab(id),row=SG.rows(SG.st[id].data[t.id][k])[i],a
  if(a.fn)return a.fn(row);const run=v=>SG.send(id,a.path(row),a.body?a.body(row,v||[]):{},a.ok,a.version);
  if(a.confirm&&!confirm(a.confirm))return;
  if(a.fields&&a.fields.length)SG.form(a.label,a.fields,run);else run()};
-SG.mk=(id,j)=>{const a=SG.tab(id).make[j],go=v=>SG.send(id,a.path,a.body(v),a.ok,a.version);if(a.fields.length)SG.form(a.label,a.fields,go);else go([])};
+SG.mk=(id,j)=>{const a=SG.tab(id).make[j];if(a.fn)return a.fn();const go=v=>SG.send(id,a.path,a.body(v),a.ok,a.version);if(a.fields.length)SG.form(a.label,a.fields,go);else go([])};

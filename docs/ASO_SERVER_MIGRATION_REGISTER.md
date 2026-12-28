@@ -22,7 +22,7 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 | 3 | Procurement | B | po, preqs, bills, grns, vprices, partners (vendors), rmas | 02, 05, 08, 10 | none | receiving_grn, supplier_claims, transfers_returns | XL | 0, 1 |
 | 4 | Accounting | B | journals, accounts, periods, fxrates, bstmt, fassets, budgets, payments, analytics | 01, 03, 10 | read-only summaries in `gr_*` | accounting_reports, analytic_accounts | XL | 0 |
 | 5 | Sales management | B | invoices, quotes, dos, returns, partners (customers), prules, coupons | 02, 06, 08, 09 | none | price_rules, coupons_giftcards, refund_giftcard, variants | XL | 0, 1, 4 |
-| 6 | POS | B (kept) | sales, holds, csess, cashmoves, vouchers, points | 02, 11 | none (sales upload as `records`) | history_window, sync_safety, load | L (sync gateway only) | 0, 1, 4, 5 |
+| 6 | POS | B (kept) | sales, holds, csess, cashmoves, vouchers, points | 02, 11 | `/erp/v1/pos` upload gateway (built, default OFF; till refunds and points still use generic sync) | history_window, sync_safety, load | L (sync gateway only) | 0, 1, 4, 5 |
 | 7 | CRM | B | leads, comms, points | 05 | none | (covered inside other tests) | M | 0 |
 | 8 | Manufacturing | S (new) + B (old) | boms, mos | 05 | about 92 routes, 38 tables | mfg_page, shopfloor_page, mfg server suites | M (retire browser copy) | 0, 1 |
 | 9 | Quality | S (inside mfg) + B | qcs, ncrs | 05 | `mfg_qc_plan`, `mfg_inspection`, `mfg_ncr`, `mfg_capa` | mfg suites | M | 8 |

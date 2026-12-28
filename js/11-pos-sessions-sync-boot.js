@@ -302,15 +302,38 @@ async function snapLoad(){try{const d=await sdb(),v=await new Promise(res=>{cons
 let snapP=null;const snapReady=()=>snapP||(snapP=snapLoad());
 function syncInfo(){const r=dirtyRows();let o=0;for(const x of r){const u=x.u||now();if(!o||u<o)o=u}CS.pend=r.length;CS.oldest=o;
  if(r.length&&o&&now()-o>864e5&&!syncInfo.warned){syncInfo.warned=1;try{toast('⚠ '+r.length+' change(s) have not reached the database for over 24 hours. Connect to the internet. If this device could be lost, download a backup now (Settings, Backup).')}catch(e){}}if(!r.length)syncInfo.warned=0;return r.length}
-function dirtyRows(){const rows=[];for(const c of SYNCC()){const sn=SNAP[c]||(SNAP[c]={});for(const r of S[c]||[]){if(r.arc)continue;const u=recU(r);if((!(r.id in sn)||u>sn[r.id])&&REJ[c+'|'+r.id]!==u)rows.push({coll:c,id:r.id,data:r,u})}}
+/* ---- POS upload gateway (off unless Settings turn it on): till sales go to the server, which posts stock and journals itself. While a sale is waiting, its stock moves, journals and invoice stay on this device and are NOT sent by the generic sync, so nothing posts twice. ---- */
+const gwOn=()=>!!S.settings.posGateway&&typeof API!=='undefined'&&API.configured();
+function gwHold(){if(!gwOn())return null;const refs=new Set(),inv=new Set();for(const s of S.sales)if(!s.gw&&!s.arc){refs.add(s.no);if(s.invId)inv.add(s.invId)}
+ return(c,r)=>c==='sales'?!r.gw:c==='moves'?(r.type==='sale'&&refs.has(r.ref)):c==='journals'?(r.memo==='POS sale'&&refs.has(r.ref)):c==='invoices'?inv.has(r.id):false}
+function dirtyRows(){const rows=[],H=gwHold();for(const c of SYNCC()){const sn=SNAP[c]||(SNAP[c]={});for(const r of S[c]||[]){if(r.arc)continue;const u=recU(r);if((!(r.id in sn)||u>sn[r.id])&&REJ[c+'|'+r.id]!==u&&!(H&&H(c,r)))rows.push({coll:c,id:r.id,data:r,u})}}
  const h=JSON.stringify(sharedSet());if(h!==setHash&&can('settings.edit')){S.settingsU=now();rows.push({coll:'_settings',id:'main',data:sharedSet(),u:S.settingsU,_h:h})}return rows}
+let gwUp=false;
+async function gwUpload(force){if(!gwOn()||gwUp)return 0;gwUp=true;let done=0;
+ try{const L=S.sales.filter(s=>!s.gw&&!s.arc&&(force||!s.gwErr));const by={};for(const s of L)(by[s.branchId]=by[s.branchId]||[]).push(s);
+  for(const b in by)for(let i=0;i<by[b].length;i+=50){const batch=by[b].slice(i,i+50),res=await API.post('/pos/sales',{branch:b,sales:batch},{version:'erp/v1'});
+   for(const r of res.results||[]){const s=S.sales.find(x=>x.id===r.id);if(!s)continue;
+    if(r.status==='rejected'){s.gwErr=r.error;continue}
+    delete s.gwErr;s.gw=1;done++;
+    if(r.status==='accepted'||r.src==='server'){S.moves=S.moves.filter(m=>!(m.type==='sale'&&m.ref===s.no));S.journals=S.journals.filter(j=>!(j.ref===s.no&&j.memo==='POS sale'));if(s.invId)S.invoices=S.invoices.filter(x=>x.id!==s.invId)}
+    (SNAP.sales||(SNAP.sales={}))[s.id]=recU(s)}}
+  if(done){bustSums();save();await pullNow()}}
+ catch(e){CS.gwErr=e.message}
+ gwUp=false;return done}
+const gwWaiting=()=>S.sales.filter(s=>!s.gw&&!s.arc);
+function gwStatus(){const w=gwWaiting(),bad=w.filter(s=>s.gwErr);alert(S.settings.posGateway?(w.length?w.length+' sale(s) are waiting to go to the server'+(bad.length?'. The server refused '+bad.length+':\n'+bad.slice(0,8).map(s=>s.no+': '+s.gwErr).join('\n'):'.'):'Every till sale on this device has reached the server.'):'Server upload is OFF. Tills use the older sync.')}
+function gwToggle(){if(!can('settings.edit'))return alert('Only an administrator or manager can change this.');const on=!S.settings.posGateway;
+ if(!confirm(on?'Turn ON server upload for till sales?\n\nFrom now on finished sales go to the server, which checks them and posts stock and accounts itself. Do this only after the server is live and tested.':'Turn OFF server upload? Tills go back to the older sync.'))return;
+ S.settings.posGateway=on;S.settingsU=now();log('pos gateway',on?'on':'off');save();pushSoon();render();alert('Server upload is now '+(on?'ON':'OFF')+'.')}
+function gwRelease(){if(!can('settings.edit'))return alert('Only an administrator or manager can do this.');const bad=gwWaiting().filter(s=>s.gwErr);if(!bad.length)return alert('No refused sales to release.');
+ if(!confirm('Send '+bad.length+' refused sale(s) through the older sync instead? Use this only after you checked them.'))return;for(const s of bad){s.gw='old';delete s.gwErr;s.u=now()}log('pos gateway release',bad.length+' sale(s)');save();pushSoon();render()}
 let pushing=false,pushAgain=false,pT;
 function pushSoon(){clearTimeout(pT);pT=setTimeout(pushNow,700)}
 const netErr=e=>!navigator.onLine||/failed to fetch|network|load failed/i.test(e.message||'');
 async function sendRows(ch){try{await DB.push(ch.map(r=>({coll:r.coll,id:r.id,data:r.data,u:r.u})));ch.forEach(r=>{if(r.coll==='_settings')setHash=r._h;else SNAP[r.coll][r.id]=r.u})}
  catch(e){if(netErr(e))throw e;if(ch.length===1){REJ[ch[0].coll+'|'+ch[0].id]=ch[0].u;CS.nRej=(CS.nRej||0)+1;CS.lastRej=e.message;return}for(const r of ch)await sendRows([r])}}
 async function pushNow(){if(!CLOUD||!U)return;if(pushing){pushAgain=true;return}pushing=true;CS.nRej=0;let sent=0;
- try{await snapReady();do{pushAgain=false;const rows=dirtyRows();for(let i=0;i<rows.length;i+=400){await sendRows(rows.slice(i,i+400));sent+=Math.min(400,rows.length-i)}}while(pushAgain);
+ try{await snapReady();await gwUpload();do{pushAgain=false;const rows=dirtyRows();for(let i=0;i<rows.length;i+=400){await sendRows(rows.slice(i,i+400));sent+=Math.min(400,rows.length-i)}}while(pushAgain);
   if(CS.nRej){CS.state='error';CS.err=CS.nRej+' change(s) were refused by the server: '+CS.lastRej}else{CS.state='synced';CS.err=''}
   if(sent)await snapSave();if(!CS.nRej&&!syncInfo())syPut({ok:now()})}
  catch(e){CS.state='error';CS.err=e.message;try{syncInfo()}catch(e2){}}pushing=false;netStat()}

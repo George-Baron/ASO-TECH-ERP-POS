@@ -12,6 +12,7 @@ import { makeProcurement } from './procurement.js';
 import { makeLedger } from './ledger.js';
 import { makeAccounting } from './accounting.js';
 import { makeSales } from './sales.js';
+import { makePos } from './pos.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeProducts } from './products.js';
 
@@ -58,7 +59,8 @@ export function makeErp(pool) {
   const accounting = { ...makeAccounting(pool, audit, ledger), ...makeAccounting2(pool, audit, ledger) };
   const products = makeProducts(pool, audit);
   const sales = makeSales(pool, audit, approvals, ledger);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales };
+  const pos = makePos(pool, audit, ledger);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -241,6 +243,14 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (r[1] === 'payments' && !r[2] && m === 'POST') return J(201, { ...(await A.pay(ctx, await body())), request_id: requestId });
         if (r[1] === 'trial-balance' && m === 'GET') return J(200, await A.trialBalance(user, P));
         if (r[1] === 'ledger' && r[2] && m === 'GET') return J(200, await A.accountLedger(user, r[2], P));
+      }
+      if (r[0] === 'pos') {
+        const V = svc.pos; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'catalogue' && m === 'GET') return J(200, await V.catalogue(user, P));
+        if (r[1] === 'sales' && m === 'POST') return J(200, { ...(await V.upload(ctx, await body())), request_id: requestId });
+        if (r[1] === 'exceptions' && !r[2] && m === 'GET') return J(200, await V.exceptions(user, P));
+        if (r[1] === 'exceptions' && r[2] && r[3] === 'resolve' && m === 'POST') return J(200, await V.resolveException(ctx, r[2], await body()));
+        if (r[1] === 'summary' && m === 'GET') return J(200, await V.summary(user, P));
       }
       if (r[0] === 'procurement') {
         const V = svc.procurement; const P = Object.fromEntries(url.searchParams);
