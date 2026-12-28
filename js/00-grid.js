@@ -43,3 +43,7 @@ SG.act=(id,k,i,j)=>{const t=SG.tab(id),row=SG.rows(SG.st[id].data[t.id][k])[i],a
  if(a.confirm&&!confirm(a.confirm))return;
  if(a.fields&&a.fields.length)SG.form(a.label,a.fields,run);else run()};
 SG.mk=(id,j)=>{const a=SG.tab(id).make[j];if(a.fn)return a.fn();const go=v=>SG.send(id,a.path,a.body(v),a.ok,a.version);if(a.fields.length)SG.form(a.label,a.fields,go);else go([])};
+
+/* staff list from the server (real user ids), used by the people pickers on server screens */
+window.STAFF=[];window.staffLoad=async()=>{try{if(typeof API!=='undefined'&&API.configured())window.STAFF=(await API.get('/staff',{version:'erp/v1'})).rows}catch(x){}};
+window.staffSel=(roles,first)=>(first?[first]:[]).concat(window.STAFF.filter(u=>!roles||roles.includes(u.role)).map(u=>[u.id,u.name+' ('+u.role+')']));

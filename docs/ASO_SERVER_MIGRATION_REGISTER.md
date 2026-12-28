@@ -28,10 +28,10 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 | 9 | Quality | S (inside mfg) + B | qcs, ncrs | 05 | `mfg_qc_plan`, `mfg_inspection`, `mfg_ncr`, `mfg_capa` | mfg suites | M | 8 |
 | 10 | HR | S (built; recruitment still browser) | employees, attend, leaves, applicants, jobs | 05, 10 | `/erp/v1/hr` (employees, attendance, leave, payroll) | helpdesk_recruitment, recruit_links | L | 0 |
 | 11 | Payroll | B | payruns, ptime | 05 | none | (none dedicated) | L | 10, 4 |
-| 12 | Projects | B | projects, tasks, ptime | 06 | none | (none dedicated) | M | 0 |
-| 13 | Helpdesk | B | tickets | 09 | none | helpdesk_recruitment | M | 0 |
+| 12 | Projects | S (built) | projects, tasks, ptime, pcosts | 06 | `/erp/v1/projects` | (none dedicated) | M | 0 |
+| 13 | Helpdesk | S (built) | tickets | 09 | `/erp/v1/helpdesk` | helpdesk_recruitment | M | 0 |
 | 14 | E-commerce | P | web orders (browser side) | 08 | `web_*` tables, Paystack edge functions | storefront, web_orders_erp, portal_* | M | 5 |
-| 15 | Logistics, fleet | B (thin) | dos | 02 | WMS shipments, carriers, PODs | warehouse_plus_page | M | 2 |
+| 15 | Logistics, fleet | S (built, new: vehicles, trips, fuel) | dos, vehicles, trips, fuel | 02 | `/erp/v1/logistics` plus WMS shipments, carriers, PODs | warehouse_plus_page | M | 2 |
 | 16 | Reporting, analytics | P | saved, analytics | 02, 06, 09 | `/report/v1` for sales, stock moves, trial balance | reports_page, bigreports_page, inventory_reports | L (move browser reports) | 1, 4, 5 |
 | 17 | AI and automation | P | opsruns, srules, irules, sreps | 05 | edge function `ai-agent`, WMS agents | (covered in WMS suites) | M | 0 |
 | 18 | Administration and settings | B | settings, users, branches, seq | 01, 11 | `profiles` table, Supabase auth | backup_check | L | 0 |

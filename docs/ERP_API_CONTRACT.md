@@ -167,3 +167,38 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/hr/payroll/:id/pay` | POST | `{account: 1010 or 1000}` | clears 2320 | 409, 422 `HR_BAD_ACCOUNT` |
 | `/hr/payroll/:id/cancel` | POST | `{reason?}` | draft or verified only | 409 |
 | `/hr/summary` | GET | | headcount, salary bill, pending leave, open payroll | 403 |
+
+## Projects (`/erp/v1/projects`)
+| Path | Method | Roles | Notes |
+|---|---|---|---|
+| `/projects`, `/projects/:id` | GET | admin, manager, sales, purchasing, accounts | list with health and budget use; detail with tasks, time, costs |
+| `/projects` | POST | admin, manager | `{branch, name, custId?, owner?, start, due, budget, rate, notes}` 201 |
+| `/projects/:id` | POST/PUT | admin, manager | update; refused when done or cancelled (409 `PRJ_CLOSED`) |
+| `/projects/:id/status` | POST | admin, manager | `{status}`; 409 `PRJ_BAD_STATUS`, `PRJ_OPEN_TASKS` |
+| `/projects/:id/tasks` | POST | admin, manager | `{title, owner?, start, due, priority}` |
+| `/projects/tasks?project=&mine=1&open=1` | GET | view | |
+| `/projects/tasks/:id/status` | POST | owner or manager | `{status: open/doing/done/cancelled, note?}` |
+| `/projects/:id/time` | POST | view roles | `{date, hours, note, rate?}`; 409 `PRJ_DAY_FULL`; response has `overBudget` |
+| `/projects/:id/costs` | POST | admin, manager | `{date, amount, desc}`; response has `overBudget` |
+
+## Helpdesk (`/erp/v1/helpdesk`)
+| Path | Method | Roles | Notes |
+|---|---|---|---|
+| `/helpdesk/tickets?filter=open|mine|late|solved` | GET | admin, manager, sales, accounts | rows include customer, assignedTo, late, leftHours |
+| `/helpdesk/tickets` | POST | admin, manager, sales | `{branch, title, descr?, custId?, ref?, priority, asg?}` 201 |
+| `/helpdesk/tickets/:id/status` | POST | edit roles | `{status, note?}`; solving needs a note (422 `TKT_NEED_NOTE`); closing is manager-only; 409 `TKT_BAD_MOVE`, `TKT_CLOSED` |
+| `/helpdesk/tickets/:id/{assign,priority,note}` | POST | edit roles | priority recalculates the deadline |
+| `/helpdesk/report`, `/helpdesk/sla` | GET | view | `/helpdesk/sla` POST (manager) sets hours for low, normal, high, urgent |
+
+## Logistics (`/erp/v1/logistics`)
+| Path | Method | Roles | Notes |
+|---|---|---|---|
+| `/logistics/vehicles` | GET / POST / POST :id | view / admin, manager | plate unique (409 `LOG_PLATE_DUP`); a vehicle on a live trip cannot leave service (409 `LOG_VEHICLE_BUSY`) |
+| `/logistics/trips`, `/logistics/trips/ready`, `/logistics/trips/:id` | GET | view (drivers see their own) | ready = picked or loaded orders not on a live trip |
+| `/logistics/trips` | POST | admin, manager, warehouse | `{branch, date, vehicleId, driverId, orders[], allowOver?}`; 409 `LOG_DOUBLE_BOOKED`, `LOG_DO_TAKEN`, `LOG_DO_STATE`, `LOG_OVER_CAPACITY` |
+| `/logistics/trips/:id/dispatch` | POST | plan roles | `{odometer}`; 409 `LOG_DO_NOT_LOADED`; 422 `LOG_ODO_BACK` |
+| `/logistics/trips/:id/stop` | POST | delivered: admin, manager, sales; failed: plan roles | `{seq, result: delivered/failed, reason?, receivedBy?}`; delivered posts through Sales |
+| `/logistics/trips/:id/complete`, `/cancel` | POST | plan roles | 409 `LOG_OPEN_STOPS`; cancel only before dispatch |
+| `/logistics/fuel` | GET / POST | view / plan roles | odometer cannot go backwards |
+| `/logistics/report` | GET | non-driver view roles | trips, success rate, km, fuel, cost per km, litres per 100 km |
+| `/staff?roles=a,b` | GET | admin, manager, sales, accounts, warehouse, purchasing | active staff with real ids for pickers |

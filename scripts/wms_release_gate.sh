@@ -28,6 +28,7 @@ run "sales page (real gateway, real browser)" bash -c 'timeout 200 python3 tests
 run "POS gateway page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/pos_gateway_page_test.py'
 run "CRM page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/crm_page_test.py'
 run "HR page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/hr_page_test.py'
+run "Projects, helpdesk and logistics pages (real gateway, real browser)" bash -c 'timeout 200 python3 tests/projects_helpdesk_logistics_page_test.py'
 run "sign-in history and lock panel (real gateway, real browser)" bash -c 'timeout 200 python3 tests/identity_panel_test.py'
 run "sync safety (remembered sync, retry, 24h warning, server check, auto roll-over)" bash -c 'cd tests && timeout 200 python3 sync_safety_test.py'
 run "stock index stays correct when updated incrementally" bash -c 'cd tests && timeout 200 python3 memo_incremental_test.py'

@@ -15,6 +15,9 @@ import { makeSales } from './sales.js';
 import { makePos } from './pos.js';
 import { makeCrm } from './crm.js';
 import { makeHr } from './hr.js';
+import { makeProjects } from './projects.js';
+import { makeHelpdesk } from './helpdesk.js';
+import { makeLogistics } from './logistics.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeProducts } from './products.js';
 
@@ -64,7 +67,10 @@ export function makeErp(pool) {
   const pos = makePos(pool, audit, ledger);
   const crm = makeCrm(pool, audit);
   const hr = makeHr(pool, audit, ledger);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr };
+  const projects = makeProjects(pool, audit);
+  const helpdesk = makeHelpdesk(pool, audit);
+  const logistics = makeLogistics(pool, audit, sales);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr, projects, helpdesk, logistics };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -248,6 +254,12 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (r[1] === 'trial-balance' && m === 'GET') return J(200, await A.trialBalance(user, P));
         if (r[1] === 'ledger' && r[2] && m === 'GET') return J(200, await A.accountLedger(user, r[2], P));
       }
+      if (r[0] === 'staff' && m === 'GET') {
+        if (!['admin', 'manager', 'sales', 'accounts', 'warehouse', 'purchasing'].includes(user.role)) return J(403, { error: 'Your role cannot list staff' });
+        const rows = (await pool.query(`select id::text as id, name, role, branch_id from profiles where company_id = $1 and active order by name`, [user.company])).rows;
+        const only = url.searchParams.get('roles') ? String(url.searchParams.get('roles')).split(',') : null;
+        return J(200, { rows: rows.filter((x) => (!only || only.includes(x.role)) && (user.branch === 'ALL' || !user.branch || x.branch_id === 'ALL' || x.branch_id === user.branch)) });
+      }
       if (r[0] === 'pos') {
         const V = svc.pos; const P = Object.fromEntries(url.searchParams);
         if (r[1] === 'catalogue' && m === 'GET') return J(200, await V.catalogue(user, P));
@@ -297,6 +309,55 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] && r[3] && m === 'POST') return J(200, await V.payStep(ctx, r[2], r[3], await body()));
         }
         if (r[1] === 'summary' && m === 'GET') return J(200, await V.summary(user, P));
+      }
+      if (r[0] === 'projects') {
+        const V = svc.projects; const P = Object.fromEntries(url.searchParams);
+        if (!r[1] && m === 'GET') return J(200, await V.list(user, P));
+        if (!r[1] && m === 'POST') return J(201, { ...(await V.create(ctx, await body())), request_id: requestId });
+        if (r[1] === 'tasks' && !r[2] && m === 'GET') return J(200, await V.tasks(user, P));
+        if (r[1] === 'tasks' && r[2] && r[3] === 'status' && m === 'POST') return J(200, await V.taskSet(ctx, r[2], await body()));
+        if (r[1] && r[1] !== 'tasks' && !r[2] && m === 'GET') return J(200, await V.get(user, r[1]));
+        if (r[1] && r[1] !== 'tasks' && !r[2] && (m === 'POST' || m === 'PUT')) return J(200, await V.update(ctx, r[1], await body()));
+        if (r[1] && r[2] === 'status' && m === 'POST') return J(200, await V.status(ctx, r[1], await body()));
+        if (r[1] && r[2] === 'tasks' && m === 'POST') return J(201, await V.taskAdd(ctx, r[1], await body()));
+        if (r[1] && r[2] === 'time' && m === 'POST') return J(201, await V.logTime(ctx, r[1], await body()));
+        if (r[1] && r[2] === 'costs' && m === 'POST') return J(201, await V.addCost(ctx, r[1], await body()));
+      }
+      if (r[0] === 'helpdesk') {
+        const V = svc.helpdesk; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'tickets') {
+          if (!r[2] && m === 'GET') return J(200, await V.list(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.create(ctx, await body())), request_id: requestId });
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.get(user, r[2]));
+          if (r[2] && r[3] === 'status' && m === 'POST') return J(200, await V.status(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'assign' && m === 'POST') return J(200, await V.assign(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'priority' && m === 'POST') return J(200, await V.priority(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'note' && m === 'POST') return J(200, await V.note(ctx, r[2], await body()));
+        }
+        if (r[1] === 'report' && m === 'GET') return J(200, await V.report(user, P));
+        if (r[1] === 'sla' && m === 'GET') return J(200, await V.slaGet(user));
+        if (r[1] === 'sla' && m === 'POST') return J(200, await V.sla(ctx, await body()));
+      }
+      if (r[0] === 'logistics') {
+        const V = svc.logistics; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'vehicles') {
+          if (!r[2] && m === 'GET') return J(200, await V.vehicleList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await V.vehicleSave(ctx, await body()));
+          if (r[2] && m !== 'GET') return J(200, await V.vehicleSave(ctx, await body(), r[2]));
+        }
+        if (r[1] === 'trips') {
+          if (!r[2] && m === 'GET') return J(200, await V.tripList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.tripPlan(ctx, await body())), request_id: requestId });
+          if (r[2] === 'ready' && m === 'GET') return J(200, await V.readyOrders(user, P));
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.tripGet(user, r[2]));
+          if (r[2] && r[3] === 'dispatch' && m === 'POST') return J(200, await V.tripDispatch(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'stop' && m === 'POST') return J(200, await V.stopResult(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'complete' && m === 'POST') return J(200, await V.tripComplete(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.tripCancel(ctx, r[2], await body()));
+        }
+        if (r[1] === 'fuel' && m === 'GET') return J(200, await V.fuelList(user, P));
+        if (r[1] === 'fuel' && m === 'POST') return J(201, await V.fuelAdd(ctx, await body()));
+        if (r[1] === 'report' && m === 'GET') return J(200, await V.report(user, P));
       }
       if (r[0] === 'procurement') {
         const V = svc.procurement; const P = Object.fromEntries(url.searchParams);
