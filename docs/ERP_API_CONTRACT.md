@@ -137,3 +137,16 @@ Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.
 | `/pos/exceptions/:id/resolve` | POST | admin, manager | `{note}` | `{exception}` | 403, 404, 409, 422 |
 | `/pos/summary?branch=&date=` | GET | admin, manager, sales, accounts | | counts, total, tax, byMethod, openExceptions | 403 |
 Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALANCED, POS_UNDERPAID, POS_BAD_PAY, POS_BRANCH, POS_DUP_NO, POS_NO_SHOP, POS_CREDIT_CUSTOMER, POS_NO_CUSTOMER, ACC_PERIOD_CLOSED, ACC_NO_ACCOUNT`.
+
+## CRM (`/erp/v1/crm`)
+| Path | Method | Roles | Body | Result | Errors |
+|---|---|---|---|---|---|
+| `/crm/leads` | GET | admin, manager, sales, accounts | `?stage=&mine=1&branch=` | `{rows}` | 403 |
+| `/crm/leads` | POST | admin, manager, sales | `{branch?, name, company?, phone?, email?, source?, value?, next?, allowDuplicate?}` | `{lead}` 201 | 403, 409 `CRM_DUPLICATE`, 422 |
+| `/crm/leads/:id` | GET / POST | view / owner or manager | update `{name?, company?, phone?, email?, source?, value?, next?}` | `{lead}` | 403, 404, 409 `CRM_CLOSED`, 422 |
+| `/crm/leads/:id/contact` | POST | owner or manager | `{kind: call/email/visit/whatsapp/note, text, next?}` | `{lead}` | 409, 422 |
+| `/crm/leads/:id/stage` | POST | owner or manager | `{stage, reason? (lost), confirmZero? (won)}` | `{lead, customer?}` | 409 `CRM_CLOSED`/`CRM_ZERO_VALUE`/`CRM_SAME`, 422 |
+| `/crm/leads/:id/assign` | POST | admin, manager | `{owner}` | `{lead}` | 403, 422 |
+| `/crm/pipeline` | GET | view | | stages, openValue, forecast, overdue, winRate | 403 |
+| `/crm/customers` | GET | view | | `{rows[{id,name,orders,total,last,contacts}]}` | 403 |
+| `/crm/customers/:id/contacts` | GET / POST | view / sales+ | `{kind, text, next?, branch?}` | contact history / `{contact}` | 404, 422 |

@@ -13,6 +13,7 @@ import { makeLedger } from './ledger.js';
 import { makeAccounting } from './accounting.js';
 import { makeSales } from './sales.js';
 import { makePos } from './pos.js';
+import { makeCrm } from './crm.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeProducts } from './products.js';
 
@@ -60,7 +61,8 @@ export function makeErp(pool) {
   const products = makeProducts(pool, audit);
   const sales = makeSales(pool, audit, approvals, ledger);
   const pos = makePos(pool, audit, ledger);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos };
+  const crm = makeCrm(pool, audit);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -251,6 +253,24 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (r[1] === 'exceptions' && !r[2] && m === 'GET') return J(200, await V.exceptions(user, P));
         if (r[1] === 'exceptions' && r[2] && r[3] === 'resolve' && m === 'POST') return J(200, await V.resolveException(ctx, r[2], await body()));
         if (r[1] === 'summary' && m === 'GET') return J(200, await V.summary(user, P));
+      }
+      if (r[0] === 'crm') {
+        const V = svc.crm; const P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'leads') {
+          if (!r[2] && m === 'GET') return J(200, await V.leadList(user, P));
+          if (!r[2] && m === 'POST') return J(201, { ...(await V.leadCreate(ctx, await body())), request_id: requestId });
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.leadGet(user, r[2]));
+          if (r[2] && !r[3] && (m === 'POST' || m === 'PUT')) return J(200, await V.leadUpdate(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'contact' && m === 'POST') return J(200, await V.contact(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'stage' && m === 'POST') return J(200, await V.stage(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'assign' && m === 'POST') return J(200, await V.leadAssign(ctx, r[2], await body()));
+        }
+        if (r[1] === 'pipeline' && m === 'GET') return J(200, await V.pipeline(user, P));
+        if (r[1] === 'customers') {
+          if (!r[2] && m === 'GET') return J(200, await V.customers(user, P));
+          if (r[2] && r[3] === 'contacts' && m === 'GET') return J(200, await V.custContacts(user, r[2]));
+          if (r[2] && r[3] === 'contacts' && m === 'POST') return J(201, await V.custContact(ctx, r[2], await body()));
+        }
       }
       if (r[0] === 'procurement') {
         const V = svc.procurement; const P = Object.fromEntries(url.searchParams);
