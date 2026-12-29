@@ -315,6 +315,7 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         const V = svc.pos; const P = Object.fromEntries(url.searchParams);
         if (r[1] === 'catalogue' && m === 'GET') return J(200, await V.catalogue(user, P));
         if (r[1] === 'sales' && m === 'POST') return J(200, { ...(await V.upload(ctx, await body())), request_id: requestId });
+        if (r[1] === 'returns' && m === 'POST') return J(200, { ...(await V.uploadReturns(ctx, await body())), request_id: requestId });
         if (r[1] === 'exceptions' && !r[2] && m === 'GET') return J(200, await V.exceptions(user, P));
         if (r[1] === 'exceptions' && r[2] && r[3] === 'resolve' && m === 'POST') return J(200, await V.resolveException(ctx, r[2], await body()));
         if (r[1] === 'summary' && m === 'GET') return J(200, await V.summary(user, P));

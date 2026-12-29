@@ -30,3 +30,13 @@ test('the server role is not affected, and reverting opens the module again', as
   await pool.query(`update erp_cutover set active = false where module = 'crm'`);
   assert.equal((await as(`insert into records(coll,id,data,u) values ('leads','L4','{"name":"back"}',1)`)).ok, true);
 });
+
+test('optional till lock: off by default, and once on the browser cannot write till sales, points or exceptions', async () => {
+  const before = await as(`insert into records(coll,id,data,u) values ('sales','SX0','{"no":"x"}',1)`); assert.equal(before.ok, true, 'open until the lock is switched on');
+  await pool.query(`insert into erp_cutover(company_id,module,active) values ('MAIN','posgw',true) on conflict (company_id,module) do update set active = true`);
+  for (const c of ['sales', 'points', 'pos_exceptions']) assert.equal((await as(`insert into records(coll,id,data,u) values ('${c}','SX1','{"a":1}',1)`)).ok, false, c + ' is locked');
+  assert.equal((await as(`insert into records(coll,id,data,u) values ('returns','RX1','{"a":1}',1)`)).ok, true, 'returns stay open (invoice credit notes are still written by the browser)');
+  assert.equal((await as(`select * from records where coll = 'sales'`)).rows.length >= 1, true, 'reading is never blocked');
+  await pool.query(`update erp_cutover set active = false where module = 'posgw'`);
+  assert.equal((await as(`insert into records(coll,id,data,u) values ('sales','SX2','{"a":1}',1)`)).ok, true);
+});

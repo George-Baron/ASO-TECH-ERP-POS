@@ -31,7 +31,7 @@ const move = (who, b, k) => call('POST', '/wms/v1/moves', who, b, k);
 const onHand = async (p, l) => +((await sql(`select coalesce(sum((data->>'q')::numeric),0) s from records where coll='moves' and data->>'p'=$1 and data->>'loc'=$2`, [p, l])).rows[0].s);
 
 test('health works without a login; everything else needs one', async () => {
-  assert.equal((await call('GET', '/wms/v1/health')).body.schema, 22);
+  assert.equal((await call('GET', '/wms/v1/health')).body.schema, 23);
   assert.equal((await call('GET', '/wms/v1/stock')).status, 401);
   assert.equal((await call('GET', '/wms/v1/stock', 'nobody')).status, 401);
   assert.equal((await call('GET', '/wms/v1/stock', 'off')).status, 403, 'inactive account refused');

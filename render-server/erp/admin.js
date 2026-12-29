@@ -6,6 +6,7 @@ import { WmsError, fromDb } from '../wms/errors.js';
 const E = (c, m, s = 400) => new WmsError(c, m, s);
 const text = (v, n) => (v == null ? '' : String(v).trim().slice(0, n));
 export const ROLE_LIST = ['admin', 'manager', 'purchasing', 'warehouse', 'sales', 'accounts', 'cashier', 'supervisor', 'inventory', 'purchasing_mgr', 'sales_mgr', 'production', 'hr', 'driver', 'projects', 'auditor'];
+export const CUT_ONLY = ['posgw'];   // cut-over keys that are not menu modules
 export const MODULES = ['pos', 'po', 'stock', 'wms', 'mfg', 'sales', 'crm', 'hr', 'proj', 'desk', 'log', 'rpt', 'acct'];
 const KINDS = ['warehouse', 'shop'];
 // setting name -> [kind, min, max] (numbers) or [kind, maxLength] (text) or [kind] (flag)
@@ -200,11 +201,11 @@ export function makeAdmin(pool, audit, env = {}, fetchImpl = fetch) {
   // ---- module cut-over: once a module is cut over, the app hides its older browser tools for everyone ----
   async function cutover(user) {
     const rows = (await q('select module, active from erp_cutover where company_id = $1', [user.company])).rows;
-    return { modules: MODULES, active: rows.filter((r) => r.active).map((r) => r.module) };
+    return { modules: [...MODULES, ...CUT_ONLY], active: rows.filter((r) => r.active).map((r) => r.module) };
   }
   async function cutoverSet(ctx, b) {
     const user = ctx.user; only(user);
-    const mod = text(b.module, 10); if (!MODULES.includes(mod)) throw E('ADM_BAD_MODULE', 'Unknown module', 422);
+    const mod = text(b.module, 10); if (![...MODULES, ...CUT_ONLY].includes(mod)) throw E('ADM_BAD_MODULE', 'Unknown module', 422);
     const on = b.active !== false;
     await q('insert into erp_cutover(company_id,module,active,set_by) values ($1,$2,$3,$4) on conflict (company_id,module) do update set active = excluded.active, set_by = excluded.set_by, at = now()', [user.company, mod, on, user.id]);
     await audit(ctx, { module: 'admin', entity: 'cutover', record: mod, action: on ? 'cut_over' : 'revert' });

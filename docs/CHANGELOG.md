@@ -445,3 +445,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Suggestions: a person (administrator or manager) accepts (becomes their open task) or dismisses (reason required); agents cannot decide; a decided suggestion cannot be decided twice.
 - Screen: Administration → AI agents, AI suggestions, AI runs. Tests `ai.test.mjs` (5), extended `tests/admin_page_test.py`.
 - Not built: AI chat assistant, AI-drafted documents, rule builder for automations, and agents that act on non-inventory facts beyond the five existing ones.
+
+## POS leftovers: refunds, loyalty points, till catalogue, optional lock
+- `POST /erp/v1/pos/returns` (`render-server/erp/pos.js` `returnOne`): server-recomputed till refunds, stock back, journal, store-credit gift card, coupon void, points reversed and restored, exceptions `refund_unapproved` and `return_to_inspect`. Sale upload now posts loyalty earn/redeem itself.
+- Till: held back while waiting (`gwHold`), uploaded after sales (`gwUploadReturns`), prices and tax from the server (`gwCatalogue`, Refresh prices button).
+- Migration 023 (`pos_lock`, with down file): optional lock key `posgw` in Cut-over. Schema is now 23.
+- Tests: `pos_returns.test.mjs` (6), `cutover_lock.test.mjs` (+1), extended `tests/pos_gateway_page_test.py`.

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."; out=docs/WMS_LAST_GATE_RUN.txt; : > $out; fail=0
 run() { name="$1"; shift; if "$@" >/tmp/gate.$$ 2>&1; then echo "PASS  $name" | tee -a $out; else echo "FAIL  $name" | tee -a $out; tail -5 /tmp/gate.$$ | sed 's/^/        /' | tee -a $out; fail=1; fi; }
 echo "WMS release gate, $(date -u +%Y-%m-%dT%H:%MZ), commit $(git rev-parse --short HEAD)" | tee -a $out
 run "server suites (api, wms, locations, inbound, mobile, picking, packing, replenish, counting, command, readiness, manufacturing engineering, planning and execution)" bash -c 'cd render-server && npm test 2>&1 | tee /tmp/gate.npm | grep -q "^# fail 0" && ! grep -q "^# fail [1-9]" /tmp/gate.npm'
-run "migrations: build, run twice, roll back 022 to 001, rebuild" bash render-server/test/wms_migrations.sh
+run "migrations: build, run twice, roll back 023 to 001, rebuild" bash render-server/test/wms_migrations.sh
 run "phone page (scan.html)" timeout 300 python3 tests/scan_page_test.py
 run "command centre page" timeout 200 python3 tests/command_page_test.py
 run "warehouse tools page" timeout 200 python3 tests/warehouse_plus_page_test.py

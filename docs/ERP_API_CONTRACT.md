@@ -135,6 +135,7 @@ Existing APIs, unchanged: `/wms/v1`, `/mfg/v1`, `/report/v1`, `/api`, `/jobs/*`.
 | `/pos/sales` | POST | admin, manager, sales | `{branch, sales[<=100]}` | `{accepted, duplicate, rejected, results[{id,status,no,invoiceNo?,exceptions[],code?,error?}]}` | 403, 422 |
 | `/pos/exceptions?status=open` | GET | admin, manager, sales, accounts | | `{rows}` | 403 |
 | `/pos/exceptions/:id/resolve` | POST | admin, manager | `{note}` | `{exception}` | 403, 404, 409, 422 |
+| `/pos/returns` | POST | admin, manager, sales | `{branch, returns[<=100]}` each `{id,no,srcId,lines[{i,q}],method(1000/1010/2300),restock,reason,date,apprBy?,giftCode?}` | `{accepted,duplicate,rejected,results[{id,status,no,total,giftCode,points,exceptions[],code?,error?}]}` | 403, 409 POS_SALE_MISSING / POS_OVER_RETURN |
 | `/pos/summary?branch=&date=` | GET | admin, manager, sales, accounts | | counts, total, tax, byMethod, openExceptions | 403 |
 Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALANCED, POS_UNDERPAID, POS_BAD_PAY, POS_BRANCH, POS_DUP_NO, POS_NO_SHOP, POS_CREDIT_CUSTOMER, POS_NO_CUSTOMER, ACC_PERIOD_CLOSED, ACC_NO_ACCOUNT`.
 

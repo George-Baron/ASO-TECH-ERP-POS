@@ -31,7 +31,7 @@ ma=$($P -tAc "select count(*) from records"); [ "$mb" = "$ma" ] && echo "PASS ma
 $P -f $M >/dev/null && $P -f $M2 >/dev/null && $P -f $M3 >/dev/null && $P -f $M4 >/dev/null && $P -f $M5 >/dev/null && echo "PASS manufacturing re-applied after rollback" || { echo "FAIL mfg re-apply"; fail=1; }
 $P -f $MD5 >/dev/null; $P -f $MD4 >/dev/null; $P -f $MD3 >/dev/null; $P -f $MD2 >/dev/null; $P -f $MD >/dev/null
 before=$($P -tAc "select count(*) from records where coll in ('products','moves')")
-for n in 22 21 20 19 18 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1; do f=$(ls $ROOT/supabase_wms_0$(printf %02d $n)_*_down.sql); $P -f $f >/dev/null || { echo "FAIL rollback $f"; fail=1; }; done; [ $fail = 0 ] && echo "PASS rolled back 020 to 001"
+for n in 23 22 21 20 19 18 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1; do f=$(ls $ROOT/supabase_wms_0$(printf %02d $n)_*_down.sql); $P -f $f >/dev/null || { echo "FAIL rollback $f"; fail=1; }; done; [ $fail = 0 ] && echo "PASS rolled back 020 to 001"
 left=$($P -tAc "select count(*) from pg_tables where schemaname='public' and tablename like 'wms\_%'"); fn=$($P -tAc "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'wms\_%'")
 [ "$left" = 0 ] && echo "PASS no WMS tables left" || { echo "FAIL $left WMS tables left"; fail=1; }
 [ "$fn" = 0 ] && echo "PASS no WMS functions left" || { echo "FAIL $fn WMS functions left: $($P -tAc "select string_agg(proname,',') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'wms\_%'")"; fail=1; }

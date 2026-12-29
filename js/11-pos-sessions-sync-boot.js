@@ -304,23 +304,52 @@ function syncInfo(){const r=dirtyRows();let o=0;for(const x of r){const u=x.u||n
  if(r.length&&o&&now()-o>864e5&&!syncInfo.warned){syncInfo.warned=1;try{toast('⚠ '+r.length+' change(s) have not reached the database for over 24 hours. Connect to the internet. If this device could be lost, download a backup now (Settings, Backup).')}catch(e){}}if(!r.length)syncInfo.warned=0;return r.length}
 /* ---- POS upload gateway (off unless Settings turn it on): till sales go to the server, which posts stock and journals itself. While a sale is waiting, its stock moves, journals and invoice stay on this device and are NOT sent by the generic sync, so nothing posts twice. ---- */
 const gwOn=()=>!!S.settings.posGateway&&typeof API!=='undefined'&&API.configured();
-function gwHold(){if(!gwOn())return null;const refs=new Set(),inv=new Set();for(const s of S.sales)if(!s.gw&&!s.arc){refs.add(s.no);if(s.invId)inv.add(s.invId)}
- return(c,r)=>c==='sales'?!r.gw:c==='moves'?(r.type==='sale'&&refs.has(r.ref)):c==='journals'?(r.memo==='POS sale'&&refs.has(r.ref)):c==='invoices'?inv.has(r.id):false}
+function gwHold(){if(!gwOn())return null;const refs=new Set(),inv=new Set(),rr=new Set(),gc=new Set();for(const s of S.sales)if(!s.gw&&!s.arc){refs.add(s.no);if(s.invId)inv.add(s.invId)}
+ for(const r of S.returns)if(r.kind==='cust'&&r.srcType==='sale'&&!r.gw&&!r.arc){rr.add(r.no);if(r.giftCode)gc.add(r.giftCode)}
+ return(c,r)=>c==='sales'?!r.gw:c==='returns'?(r.kind==='cust'&&r.srcType==='sale'&&!r.gw):c==='moves'?((r.type==='sale'&&refs.has(r.ref))||(r.type==='return'&&rr.has(r.ref))):c==='journals'?((r.memo==='POS sale'&&refs.has(r.ref))||rr.has(r.ref)):c==='invoices'?inv.has(r.id):c==='vouchers'?gc.has(r.code):c==='points'?(refs.has(r.ref)||rr.has(r.ref)):false}
 function dirtyRows(){const rows=[],H=gwHold();for(const c of SYNCC()){const sn=SNAP[c]||(SNAP[c]={});for(const r of S[c]||[]){if(r.arc)continue;const u=recU(r);if((!(r.id in sn)||u>sn[r.id])&&REJ[c+'|'+r.id]!==u&&!(H&&H(c,r)))rows.push({coll:c,id:r.id,data:r,u})}}
  const h=JSON.stringify(sharedSet());if(h!==setHash&&can('settings.edit')){S.settingsU=now();rows.push({coll:'_settings',id:'main',data:sharedSet(),u:S.settingsU,_h:h})}return rows}
+/* ---- till catalogue from the server (gateway ON): the server's price, tax and barcode win; what the shop floor holds is kept for the till to show. Works offline from the last copy. ---- */
+const CATK='aso_cat_v1';let catBusy=false;
+async function gwCatalogue(force){if(!gwOn()||catBusy||!U||!['admin','manager','sales','accounts'].includes(U.role))return 0;
+ let last=0;try{last=(JSON.parse(localStorage.getItem(CATK)||'{}')[cur()]||{}).at||0}catch(e){}
+ if(!force&&now()-last<6e5)return 0;catBusy=true;let ch=0;
+ try{const c=await API.get('/pos/catalogue?branch='+encodeURIComponent(cur()),{version:'erp/v1'});
+  for(const x of c.products||[]){const p=S.products.find(y=>y.id===x.id);if(!p)continue;
+   if(+p.price!==+x.price){p.price=x.price;ch++}
+   if(x.tax!=null&&p.tax!==x.tax){p.tax=x.tax;ch++}
+   if(x.barcode&&p.barcode!==x.barcode){p.barcode=x.barcode;ch++}}
+  const on={};for(const x of c.products||[])on[x.id]=x.onShop;
+  try{const o=JSON.parse(localStorage.getItem(CATK)||'{}');o[cur()]={at:now(),onShop:on};localStorage.setItem(CATK,JSON.stringify(o))}catch(e){}
+  window.GW_CAT={at:now(),onShop:on,taxRate:c.taxRate};
+  if(ch){log('till catalogue',ch+' change(s) from the server');save()}}
+ catch(e){CS.gwErr=e.message}
+ catBusy=false;return ch}
 let gwUp=false;
 async function gwUpload(force){if(!gwOn()||gwUp)return 0;gwUp=true;let done=0;
  try{const L=S.sales.filter(s=>!s.gw&&!s.arc&&(force||!s.gwErr));const by={};for(const s of L)(by[s.branchId]=by[s.branchId]||[]).push(s);
   for(const b in by)for(let i=0;i<by[b].length;i+=50){const batch=by[b].slice(i,i+50),res=await API.post('/pos/sales',{branch:b,sales:batch},{version:'erp/v1'});
    for(const r of res.results||[]){const s=S.sales.find(x=>x.id===r.id);if(!s)continue;
     if(r.status==='rejected'){s.gwErr=r.error;continue}
-    delete s.gwErr;s.gw=1;done++;
+    delete s.gwErr;s.gw=1;done++;if(r.points)S.points=S.points.filter(p=>!(p.ref===s.no&&(p.type==='earn'||p.type==='redeem')));
     if(r.status==='accepted'||r.src==='server'){S.moves=S.moves.filter(m=>!(m.type==='sale'&&m.ref===s.no));S.journals=S.journals.filter(j=>!(j.ref===s.no&&j.memo==='POS sale'));if(s.invId)S.invoices=S.invoices.filter(x=>x.id!==s.invId)}
     (SNAP.sales||(SNAP.sales={}))[s.id]=recU(s)}}
+  done+=await gwUploadReturns();
   if(done){bustSums();save();await pullNow()}}
  catch(e){CS.gwErr=e.message}
  gwUp=false;return done}
-const gwWaiting=()=>S.sales.filter(s=>!s.gw&&!s.arc);
+async function gwUploadReturns(){let done=0;const L=S.returns.filter(r=>r.kind==='cust'&&r.srcType==='sale'&&!r.gw&&!r.arc&&!r.gwErr),by={};
+ for(const r of L)(by[r.branchId]=by[r.branchId]||[]).push(r);
+ for(const b in by)for(let i=0;i<by[b].length;i+=50){const batch=by[b].slice(i,i+50),res=await API.post('/pos/returns',{branch:b,returns:batch},{version:'erp/v1'});
+  for(const x of res.results||[]){const r=S.returns.find(y=>y.id===x.id);if(!r)continue;
+   if(x.status==='rejected'){if(x.code!=='POS_SALE_MISSING')r.gwErr=x.error;continue}
+   delete r.gwErr;r.gw=1;done++;
+   S.moves=S.moves.filter(m=>!(m.type==='return'&&m.ref===r.no));S.journals=S.journals.filter(j=>j.ref!==r.no);
+   if(r.giftCode)S.vouchers=S.vouchers.filter(v=>v.code!==r.giftCode);if(x.giftCode)r.giftCode=x.giftCode;
+   if(x.points)S.points=S.points.filter(p=>p.ref!==r.no);
+   (SNAP.returns||(SNAP.returns={}))[r.id]=recU(r)}}
+ return done}
+const gwWaiting=()=>S.sales.filter(s=>!s.gw&&!s.arc).concat(S.returns.filter(r=>r.kind==='cust'&&r.srcType==='sale'&&!r.gw&&!r.arc));
 function gwStatus(){const w=gwWaiting(),bad=w.filter(s=>s.gwErr);alert(S.settings.posGateway?(w.length?w.length+' sale(s) are waiting to go to the server'+(bad.length?'. The server refused '+bad.length+':\n'+bad.slice(0,8).map(s=>s.no+': '+s.gwErr).join('\n'):'.'):'Every till sale on this device has reached the server.'):'Server upload is OFF. Tills use the older sync.')}
 function gwToggle(){if(!can('settings.edit'))return alert('Only an administrator or manager can change this.');const on=!S.settings.posGateway;
  if(!confirm(on?'Turn ON server upload for till sales?\n\nFrom now on finished sales go to the server, which checks them and posts stock and accounts itself. Do this only after the server is live and tested.':'Turn OFF server upload? Tills go back to the older sync.'))return;
@@ -333,7 +362,7 @@ const netErr=e=>!navigator.onLine||/failed to fetch|network|load failed/i.test(e
 async function sendRows(ch){try{await DB.push(ch.map(r=>({coll:r.coll,id:r.id,data:r.data,u:r.u})));ch.forEach(r=>{if(r.coll==='_settings')setHash=r._h;else SNAP[r.coll][r.id]=r.u})}
  catch(e){if(netErr(e))throw e;if(ch.length===1){REJ[ch[0].coll+'|'+ch[0].id]=ch[0].u;CS.nRej=(CS.nRej||0)+1;CS.lastRej=e.message;return}for(const r of ch)await sendRows([r])}}
 async function pushNow(){if(!CLOUD||!U)return;if(pushing){pushAgain=true;return}pushing=true;CS.nRej=0;let sent=0;
- try{await snapReady();await gwUpload();do{pushAgain=false;const rows=dirtyRows();for(let i=0;i<rows.length;i+=400){await sendRows(rows.slice(i,i+400));sent+=Math.min(400,rows.length-i)}}while(pushAgain);
+ try{await snapReady();await gwUpload();await gwCatalogue();do{pushAgain=false;const rows=dirtyRows();for(let i=0;i<rows.length;i+=400){await sendRows(rows.slice(i,i+400));sent+=Math.min(400,rows.length-i)}}while(pushAgain);
   if(CS.nRej){CS.state='error';CS.err=CS.nRej+' change(s) were refused by the server: '+CS.lastRej}else{CS.state='synced';CS.err=''}
   if(sent)await snapSave();if(!CS.nRej&&!syncInfo())syPut({ok:now()})}
  catch(e){CS.state='error';CS.err=e.message;try{syncInfo()}catch(e2){}}pushing=false;netStat()}
