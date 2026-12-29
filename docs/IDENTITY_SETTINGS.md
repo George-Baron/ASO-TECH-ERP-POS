@@ -15,6 +15,6 @@
 1. Rate limits: keep the default sign-in limits on; lower them if you wish.
 2. Password policy: set minimum length (12 recommended) and require mixed characters / leaked-password check (Authentication, Policies / Providers, Email).
 3. CAPTCHA protection against bots (Authentication, Attack Protection).
-4. Multi-factor authentication: enable TOTP (Authentication, Multi-Factor). The app has no MFA screen yet; this is still to build.
+4. Multi-factor authentication: enable TOTP (Authentication, Multi-Factor). The app now has a My security page (authenticator-app setup) and asks for the code at sign-in; the server does not itself enforce it.
 5. Session lifetime and single-session rules (Authentication, Sessions; some need a paid plan).
 Session list and "sign out other devices" are not built. Supabase keeps sessions; listing them needs the Supabase admin API (service-role key), which must never be in the browser, so it will be a server job later.

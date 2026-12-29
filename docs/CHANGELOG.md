@@ -437,3 +437,11 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Foundation leftovers: My security page (change password, authenticator-app two-step sign-in with a code prompt at sign-in, recent sign-ins), email/SMS queue with Resend and Twilio style providers, approvals copy by email/text when a person has contact details.
 - Tests: `admin.test.mjs` (9), `cutover_lock.test.mjs` (3), `tests/admin_page_test.py`.
 - Not done: the server does not itself check that a signed-in person completed the two-step code (it is asked at sign-in in the app); provider accounts are the owner's; live RLS test.
+
+## AI and automation governance
+- `render-server/erp/ai.js`, routes `/erp/v1/ai/{agents,agents/:name,agents/:name/run,runs,suggestions,suggestions/:id/decide}`.
+- Guard: server jobs and agents can write only `tasks` and `preqs` (purchase requests) — `insertRecord` and `saveRecord` refuse anything else; a test also reads the agent code and fails if it mentions journals, payments, stock moves, profiles or the audit log.
+- Administrator switches agents on and off, sets level (0–4) and daily limit, and can run one now; every change and run is audited (runs as source `ai`). Managers, administrators and auditors can read. All agents start switched off.
+- Suggestions: a person (administrator or manager) accepts (becomes their open task) or dismisses (reason required); agents cannot decide; a decided suggestion cannot be decided twice.
+- Screen: Administration → AI agents, AI suggestions, AI runs. Tests `ai.test.mjs` (5), extended `tests/admin_page_test.py`.
+- Not built: AI chat assistant, AI-drafted documents, rule builder for automations, and agents that act on non-inventory facts beyond the five existing ones.

@@ -1,3 +1,5 @@
+> **Superseded (2026-12-29).** It reports an early browser-only test run. The authoritative document is [ASO_TESTING_AND_ACCEPTANCE.md](ASO_TESTING_AND_ACCEPTANCE.md). This file is kept as history and may be out of date.
+
 # Testing report
 
 Method: the app is opened in a headless Chromium browser with the network blocked, signed in as an administrator, seeded with demo data (3 customers, 2 vendors, 12 products with pack variants, 37 POS sales, purchase orders, invoices, quotations, returns, expenses, a branch transfer), and driven by scripts that call the real functions and read the real state. Every script also checks that the books balance and that no page error occurred.

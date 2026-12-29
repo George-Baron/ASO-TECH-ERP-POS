@@ -21,6 +21,7 @@ import { makeLogistics } from './logistics.js';
 import { makeReports } from './reports.js';
 import { makeAdmin } from './admin.js';
 import { makeNotify } from './notify.js';
+import { makeAi } from './ai.js';
 import { makeAccounting2 } from './accounting2.js';
 import { makeProducts } from './products.js';
 
@@ -28,7 +29,7 @@ export const API_VERSION = 'erp/v1';
 const RID = /^[A-Za-z0-9_-]{8,64}$/;
 const AUDIT_READERS = ['admin', 'manager', 'auditor'];
 
-export function makeErp(pool, env = process.env, fetchImpl = fetch) {
+export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) {
   const q = (s, p) => pool.query(s, p);
   // The audit service. Every module calls this from its services. It never throws into the caller's business flow unless `must` is set.
   async function audit(ctx, ev, db = pool) {
@@ -76,7 +77,8 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch) {
   const reports = makeReports(pool);
   const admin = makeAdmin(pool, audit, env, fetchImpl);
   const notify = makeNotify(pool, audit, env, fetchImpl);
-  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr, projects, helpdesk, logistics, reports, admin, notify };
+  const ai = makeAi(pool, audit, hooks);
+  return { audit, auditList, nextNumber, approvals, identity, documents, inventory, products, procurement, accounting, sales, pos, crm, hr, projects, helpdesk, logistics, reports, admin, notify, ai };
 }
 
 // simple per-user rate limiter (in memory: one limit per server instance)
@@ -146,6 +148,15 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] === 'flush' && m === 'POST') { if (user.role !== 'admin') throw new WmsError('ERP_FORBIDDEN', 'Only an administrator can do this', 403); return J(200, await N.flush()); }
           if (r[2] === 'test' && m === 'POST') return J(200, await N.test(ctx, await body()));
         }
+      }
+      if (r[0] === 'ai') {
+        const I = svc.ai, P = Object.fromEntries(url.searchParams);
+        if (r[1] === 'agents' && !r[2] && m === 'GET') return J(200, await I.agents(user));
+        if (r[1] === 'agents' && r[2] && !r[3] && m === 'POST') return J(200, await I.setAgent(ctx, r[2], await body()));
+        if (r[1] === 'agents' && r[2] && r[3] === 'run' && m === 'POST') return J(200, await I.run(ctx, r[2]));
+        if (r[1] === 'runs' && m === 'GET') return J(200, await I.runs(user, P));
+        if (r[1] === 'suggestions' && !r[2] && m === 'GET') return J(200, await I.suggestions(user));
+        if (r[1] === 'suggestions' && r[2] && r[3] === 'decide' && m === 'POST') return J(200, await I.decide(ctx, r[2], await body()));
       }
       if (r[0] === 'me' && m === 'GET') {
         const { rows } = await pool.query('select id, name from erp_company where id = $1', [user.company]);

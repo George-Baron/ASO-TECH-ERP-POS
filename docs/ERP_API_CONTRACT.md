@@ -225,3 +225,12 @@ Users tied to one branch always get their own branch only.
 | `/admin/cutover` | POST | `{module, active}`; `GET /cutover` is open to every signed-in user |
 | `/admin/outbox`, `/outbox/test`, `/outbox/flush` | GET / POST | email and text queue |
 `GET /me` now also returns `user.denied` (modules switched off for you).
+
+## AI governance (`/erp/v1/ai`)
+| Path | Method | Roles | Notes |
+|---|---|---|---|
+| `/ai/agents` | GET | admin, manager, auditor | config, usage today, last run, list of things agents can never do |
+| `/ai/agents/:name` | POST | admin | `{enabled, level 0-4, dailyCap 1-50, reason}` |
+| `/ai/agents/:name/run` | POST | admin | runs once; result `{status, created, requests, rejected}` |
+| `/ai/runs` | GET | admin, manager, auditor | recent runs without the facts |
+| `/ai/suggestions`, `/ai/suggestions/:id/decide` | GET / POST | read: admin, manager, auditor; decide: admin, manager | `{decision: accept|dismiss, note}`; 409 when already decided |

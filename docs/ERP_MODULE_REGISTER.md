@@ -1,3 +1,5 @@
+> **Superseded (2026-12-29).** It was a gap analysis of the old browser app. The authoritative document is [ASO_SERVER_MIGRATION_REGISTER.md](ASO_SERVER_MIGRATION_REGISTER.md). This file is kept as history and may be out of date.
+
 # ERP module register and gap analysis
 
 Status key: **Working** = built and tested in a browser with demo data. **Needs improvement** = works but below the brief. **Incomplete** = partly built. **Missing** = not built. **Critical risk** = a weakness that matters for a buyer.

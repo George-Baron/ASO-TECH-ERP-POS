@@ -2,7 +2,7 @@
 
 Rule being applied: every department except POS must keep its authoritative data and business rules on the server. This register records where each department stands today, from the source code (not from old documents). Last updated: audit step, before any migration change.
 
-## Key findings
+## Key findings (written before the migration began; items 1, 2, 3 and 7 are superseded, see the Progress section and `ASO_ENTERPRISE_SERVER_ARCHITECTURE.md`)
 1. **The main app does not call the Render server at all** (zero `fetch` calls in `js/`). It talks only to Supabase through `supabase.js`.
 2. **All authoritative data outside WMS and manufacturing is browser state.** 80 lists (`S.products`, `S.moves`, `S.journals`, `S.invoices`, ...) live in memory and IndexedDB, and are mirrored to one generic table `records(coll, id, data jsonb)`. Totals, tax, discounts, stock checks, approvals and journals are computed in the browser and stored as the browser sent them.
 3. **Two stock engines can exist at once.** The browser posts stock moves itself; the WMS server posts through `wms_post_move` when its flags are on. The existing flag design avoids double posting, but the browser path is still the default for everything else.
@@ -33,7 +33,7 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 | 14 | E-commerce | P | web orders (browser side) | 08 | `web_*` tables, Paystack edge functions | storefront, web_orders_erp, portal_* | M | 5 |
 | 15 | Logistics, fleet | S (built, new: vehicles, trips, fuel) | dos, vehicles, trips, fuel | 02 | `/erp/v1/logistics` plus WMS shipments, carriers, PODs | warehouse_plus_page | M | 2 |
 | 16 | Reporting, analytics | S (built: live reports, server) | saved, analytics | 02, 06, 09 | `/report/v1` for sales, stock moves, trial balance | reports_page, bigreports_page, inventory_reports | L (move browser reports) | 1, 4, 5 |
-| 17 | AI and automation | P | opsruns, srules, irules, sreps | 05 | edge function `ai-agent`, WMS agents | (covered in WMS suites) | M | 0 |
+| 17 | AI and automation | S (built: agent controls, guard, suggestions) | opsruns, srules, irules, sreps | 05 | edge function `ai-agent`, WMS agents | (covered in WMS suites) | M | 0 |
 | 18 | Administration and settings | S (built: users, access, branches, numbering, settings, cut-over, messages) | settings, users, branches, seq | 01, 11 | `profiles` table, Supabase auth | backup_check | L | 0 |
 
 ## Progress

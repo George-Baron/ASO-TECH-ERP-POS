@@ -10,6 +10,7 @@ import { mountWms, makeAlertCycle } from './wms/index.js';
 import { mountMfg } from './mfg/index.js';
 import { mountReport, makeReportEngine } from './report/index.js';
 import { mountErp, makeErp } from './erp/index.js';
+import { assertAiWritable } from './erp/ai.js';
 import {
   allowed, allowedActions, bearer, checkRefs, closed, dailyRemaining, escalated, requestFromProposal, safeEqual,
   sha256Hex, signWebhook, taskFromProposal, tasksToAutoClose, tasksToEscalate, validateProposals,
@@ -94,10 +95,11 @@ export async function dispatchWebhooks() {
 /* ---------------- shared task helpers ---------------- */
 async function mainBranch() { const { rows: [b] } = await q("select id from records where coll = 'branches' order by id limit 1"); return b ? b.id : 'B1'; }
 async function insertRecord(coll, id, data) {
+  assertAiWritable(coll);   // server jobs and AI agents may only write tasks and purchase requests
   const r = await q('insert into records(coll, id, data, u) values ($1, $2, $3, $4) on conflict (coll, id) do nothing', [coll, id, data, data.u]);
   return r.rowCount === 1;
 }
-async function saveRecord(coll, id, data) { await q('update records set data = $3, u = $4 where coll = $1 and id = $2', [coll, id, data, data.u]); }
+async function saveRecord(coll, id, data) { assertAiWritable(coll); await q('update records set data = $3, u = $4 where coll = $1 and id = $2', [coll, id, data, data.u]); }
 const seq = (p, now) => p + '-' + now.toString(36).slice(-5) + Math.floor(Math.random() * 36).toString(36);
 
 /* ---------------- scheduled engine (a small, deterministic subset of the in-app Operations engine) ----------------
@@ -250,7 +252,8 @@ export function makeServer(opts = {}) {
   const alertCycle = makeAlertCycle({ pool, env, createHmac, fetchImpl: opts.alertFetch, resolve: opts.alertResolve });
   const mfg = mountMfg({ pool, env, readBody, verify: opts.wmsVerify });
   const rep = mountReport({ pool, env, readBody, verify: opts.wmsVerify });
-  const erpH = mountErp({ pool, env: { ...env, ...(opts.erpEnv || {}) }, readBody, verify: opts.wmsVerify, fetchImpl: opts.erpFetch });
+  const erpEnv = { ...env, ...(opts.erpEnv || {}) };
+  const erpH = mountErp({ pool, env: erpEnv, readBody, verify: opts.wmsVerify, fetchImpl: opts.erpFetch, erp: makeErp(pool, erpEnv, opts.erpFetch || fetch, { runAgent: (n) => runAgent(n), hasKey: () => !!erpEnv.ANTHROPIC_API_KEY }) });
   return http.createServer(async (req, res) => {
     try {
       const parts = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean);

@@ -1,3 +1,5 @@
+> **Superseded (2026-12-29).** It describes the single-file browser app before the server migration. The authoritative document is [ASO_ENTERPRISE_SERVER_ARCHITECTURE.md](ASO_ENTERPRISE_SERVER_ARCHITECTURE.md). This file is kept as history and may be out of date.
+
 # System architecture
 
 - **Client:** one HTML file (`index.html`) holding all pages and logic. State lives in one object and is saved to IndexedDB on the device.

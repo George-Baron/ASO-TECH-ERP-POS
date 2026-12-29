@@ -1,3 +1,5 @@
+> **Superseded (2026-12-29).** It lists only the early additive changes. The authoritative document is [ASO_DATABASE_ARCHITECTURE.md](ASO_DATABASE_ARCHITECTURE.md). This file is kept as history and may be out of date.
+
 # Database structure
 
 Nothing was removed or renamed. Changes are additive.
