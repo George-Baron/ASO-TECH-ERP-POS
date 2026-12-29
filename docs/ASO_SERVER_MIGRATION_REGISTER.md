@@ -34,7 +34,7 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 | 15 | Logistics, fleet | S (built, new: vehicles, trips, fuel) | dos, vehicles, trips, fuel | 02 | `/erp/v1/logistics` plus WMS shipments, carriers, PODs | warehouse_plus_page | M | 2 |
 | 16 | Reporting, analytics | S (built: live reports, server) | saved, analytics | 02, 06, 09 | `/report/v1` for sales, stock moves, trial balance | reports_page, bigreports_page, inventory_reports | L (move browser reports) | 1, 4, 5 |
 | 17 | AI and automation | P | opsruns, srules, irules, sreps | 05 | edge function `ai-agent`, WMS agents | (covered in WMS suites) | M | 0 |
-| 18 | Administration and settings | B | settings, users, branches, seq | 01, 11 | `profiles` table, Supabase auth | backup_check | L | 0 |
+| 18 | Administration and settings | S (built: users, access, branches, numbering, settings, cut-over, messages) | settings, users, branches, seq | 01, 11 | `profiles` table, Supabase auth | backup_check | L | 0 |
 
 ## Progress
 - Module 0 (foundation): slices 1 to 4 done (MFA and session list still open) (gateway, API client, audit log, numbering, security probe, approval engine, in-app notifications, Inbox page). MFA, session list, documents and company scope on old records remain. See `FOUNDATION_STATUS.md`.

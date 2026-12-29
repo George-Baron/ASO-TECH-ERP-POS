@@ -23,9 +23,13 @@ Project settings (already in `vercel.json`, nothing to type): Framework "Other",
 |---|---|---|
 | `DATABASE_URL` | yes | Supabase > Connect > **Session pooler** connection string (contains your database password) |
 | `SUPABASE_URL` | yes | same as above |
-| `SUPABASE_ANON_KEY` | yes | the anon key (the server uses it to verify sign-in tokens; no service_role key is needed anywhere) |
+| `SUPABASE_ANON_KEY` | yes | the anon key (the server uses it to verify sign-in tokens) |
 | `WMS_ALLOWED_ORIGIN` | yes | your Vercel address, e.g. `https://aso-tech.vercel.app`. Add your own domain too when you attach one (comma-separated if several) |
 | `CRON_SECRET` | yes | a long random string (30+ characters) you invent; protects the `/jobs/*` endpoints |
+| `SUPABASE_SERVICE_KEY` | only to create users and reset passwords from Administration | the Supabase **service_role** key. Set it ONLY here in Render, never in Vercel, config.js or the repo. Leave it out and Administration shows a plain message; users can still be added in Settings. |
+| `ASO_EMAIL_DOMAIN` | optional | the fake email domain used for logins, default `aso-tech.app` (must match `emailDomain` in config.js) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | only for email notices | a Resend account key and a verified sender address |
+| `TWILIO_SID`, `TWILIO_TOKEN`, `SMS_FROM` | only for text notices | Twilio account details |
 | `ENABLE_TIMERS` | recommended | `1` (runs the scheduled jobs: approvals, summaries, alerts) |
 | `ENGINE_LEVEL` | optional | `0` (default, AI agents off), `1`, `2` or `3` as you decide |
 | `ANTHROPIC_API_KEY` | only for AI agents | your Anthropic key. Leave out to keep AI off |

@@ -211,3 +211,17 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/insights/cash?asof=&branch=` | admin, manager, accounts | accounts 1000, 1010 and bank-flagged accounts |
 | `/insights/sales/product|customer|branch?from=&to=&limit=` | admin, manager, accounts, sales | revenue before tax, cost, margin; 422 on bad dates |
 Users tied to one branch always get their own branch only.
+
+## Administration (`/erp/v1/admin`, administrator only unless noted)
+| Path | Method | Notes |
+|---|---|---|
+| `/admin/users` | GET / POST | list with last sign-in, lock, switched-off modules / create (needs service key on the server; 501 `ADM_NO_SERVICE_KEY` otherwise) |
+| `/admin/users/:id` | POST | name, role, branch, active, email, phone; 409 `ADM_SELF`, `ADM_LAST_ADMIN` |
+| `/admin/users/:id/password` | POST | new password, at least 10 characters |
+| `/admin/access` | GET / POST | `{user_id, module, allowed, reason}`; modules pos po stock wms mfg sales crm hr proj desk log rpt acct |
+| `/admin/branches`, `/admin/branches/:id` | GET (any role) / POST | code locked after creation |
+| `/admin/numbering` | GET / POST | counters only move forward (409 `ADM_SEQ_BACK`) |
+| `/admin/settings` | GET (any role) / POST | named settings only; 422 `ADM_BAD_SETTING` |
+| `/admin/cutover` | POST | `{module, active}`; `GET /cutover` is open to every signed-in user |
+| `/admin/outbox`, `/outbox/test`, `/outbox/flush` | GET / POST | email and text queue |
+`GET /me` now also returns `user.denied` (modules switched off for you).

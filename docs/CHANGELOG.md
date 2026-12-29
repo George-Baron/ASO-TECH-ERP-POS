@@ -426,3 +426,14 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - `render-server/erp/reports.js`, routes `/erp/v1/insights/{kpis,receivables,payables,cash,sales/product|customer|branch}` (read-only, role and branch limited). Aged receivables and payables (net of payments and credit notes, as of any date), sales by product, customer and branch with margin (till sales plus delivered orders), cash and bank from the journals, and a key-figures page.
 - App: new **Reports** menu entry (`js/00-reports-server.js`). Tests: `render-server/test/reports.test.mjs` (4), `tests/reports_page_test.py`.
 - Not built: saved/scheduled reports, CSV/PDF export, chart views, FX and analytic-account reports. Delivered-order cost uses the product cost.
+
+## Administration, access, My security, cut-over and messages
+- Migration 021 (`erp_access_deny`, `erp_cutover`, `erp_contact`, `erp_outbox`) and migration 022 (cut-over lock). Both additive, with `_down` files. Upload 021, then 022.
+- Server `render-server/erp/admin.js`, `notify.js`; routes `/erp/v1/admin/{users,users/:id,users/:id/password,access,branches,numbering,settings,cutover,outbox}` and `GET /erp/v1/cutover`. Administrator only except reading the cut-over list.
+- Users: create (through the Supabase login service, needs `SUPABASE_SERVICE_KEY` on Render), edit name, role, branch, contact; switch off and on (also bans the login); lock and unlock; password reset. Rules: cannot remove your own or the last administrator, role and branch must exist, passwords at least 10 characters and never logged.
+- Access: switch a module off per person. Enforced on the server for the /erp/v1 modules and for Warehouse (`/wms/v1`) and Manufacturing (`/mfg/v1`); the app also hides the menu entry.
+- Branches (unique code, code locked once created, cannot switch off a branch with users or the last branch), numbering (counters only move forward), settings (named settings only, range checked, merged, audited).
+- Cut-over: per module. The app hides that module's older browser tools, and migration 022 makes the database refuse direct browser writes to that module's own record types. Shared record types (invoices, payments, journals, moves, sales, partners, accounts, returns) are NOT locked yet.
+- Foundation leftovers: My security page (change password, authenticator-app two-step sign-in with a code prompt at sign-in, recent sign-ins), email/SMS queue with Resend and Twilio style providers, approvals copy by email/text when a person has contact details.
+- Tests: `admin.test.mjs` (9), `cutover_lock.test.mjs` (3), `tests/admin_page_test.py`.
+- Not done: the server does not itself check that a signed-in person completed the two-step code (it is asked at sign-in in the app); provider accounts are the owner's; live RLS test.

@@ -215,7 +215,7 @@ async function mark(name, status, detail) {
            on conflict (name) do update set last_run = now(), last_status = $2, last_detail = $3`, [name, status, String(detail).slice(0, 500)]);
 }
 const reportEngine = makeReportEngine(pool);
-const erpCore = makeErp(pool);
+const erpCore = makeErp(pool, process.env);
 export async function tick() {
   const lockc = await pool.connect();   // advisory locks belong to one connection, so keep this one until the tick ends
   const got = (await lockc.query('select pg_try_advisory_lock(7731) as ok')).rows[0].ok;   // one tick at a time
@@ -225,6 +225,9 @@ export async function tick() {
     try { out.webhooks = await dispatchWebhooks(); await mark('webhooks', 'ok', JSON.stringify(out.webhooks)); } catch (e) { out.webhooks = { error: e.message }; await mark('webhooks', 'error', e.message); }
     if (await due('reports-nightly', 6 * 3600000)) {
       try { out.reports = await reportEngine.nightly(); await mark('reports-nightly', 'ok', JSON.stringify(out.reports)); } catch (e) { out.reports = { error: e.message }; await mark('reports-nightly', 'error', e.message); }
+    }
+    if (await due('outbox', 60000)) {
+      try { out.outbox = await erpCore.notify.flush(); await mark('outbox', 'ok', JSON.stringify(out.outbox)); } catch (e) { out.outbox = { error: e.message }; await mark('outbox', 'error', e.message); }
     }
     if (await due('approvals', 15 * 60000)) {
       try { out.approvals = await erpCore.approvals.runDue(); await mark('approvals', 'ok', JSON.stringify(out.approvals)); } catch (e) { out.approvals = { error: e.message }; await mark('approvals', 'error', e.message); }
@@ -247,7 +250,7 @@ export function makeServer(opts = {}) {
   const alertCycle = makeAlertCycle({ pool, env, createHmac, fetchImpl: opts.alertFetch, resolve: opts.alertResolve });
   const mfg = mountMfg({ pool, env, readBody, verify: opts.wmsVerify });
   const rep = mountReport({ pool, env, readBody, verify: opts.wmsVerify });
-  const erpH = mountErp({ pool, env, readBody, verify: opts.wmsVerify });
+  const erpH = mountErp({ pool, env: { ...env, ...(opts.erpEnv || {}) }, readBody, verify: opts.wmsVerify, fetchImpl: opts.erpFetch });
   return http.createServer(async (req, res) => {
     try {
       const parts = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean);

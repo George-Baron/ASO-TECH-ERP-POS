@@ -3,6 +3,7 @@ export function makeRepo(pool) {
   const q = (sql, p) => pool.query(sql, p);
   return {
     async profile(id) { const { rows } = await q('select role, branch_id, active, name from public.profiles where id = $1', [id]); return rows[0] || null; },
+    async deniedOf(id) { try { const { rows } = await q('select module from public.erp_access_deny where user_id = $1', [id]); return rows.map((r) => r.module); } catch (e) { if (e.code === '42P01') return []; throw e; } },   // 42P01: migration 021 not applied yet
     async lockOf(id) { try { const { rows } = await q('select locked_until from public.erp_user_lock where user_id = $1 and locked_until > now()', [id]); return rows[0] || null; } catch (e) { if (e.code === '42P01') return null; throw e; } },   // 42P01: migration 016 not applied yet
     async branchExists(id) { const { rows } = await q("select 1 from public.records where coll='branches' and id=$1 and not coalesce((data->>'del')::boolean,false)", [id]); return rows.length > 0; },
     async flag(module) { const { rows } = await q('select enabled, data from public.wms_flag where module = $1', [module]); return rows[0] || { enabled: false, data: {} }; },

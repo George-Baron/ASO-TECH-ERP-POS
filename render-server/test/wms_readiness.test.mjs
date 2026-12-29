@@ -110,7 +110,7 @@ test('volume: 40,000 ledger rows - the main screens stay quick', async () => {
 });
 test('operations status: healthy when clean, names the problem when a request is stuck', async () => {
   await sql(`delete from wms_idempotency where result is null`);
-  const a = (await call('GET', '/wms/v1/ops/status', 'admin')).body; assert.equal(a.ledger_ok, true); assert.equal(a.schema_version, 20); assert.ok(a.flags.length >= 6);
+  const a = (await call('GET', '/wms/v1/ops/status', 'admin')).body; assert.equal(a.ledger_ok, true); assert.equal(a.schema_version, 22); assert.ok(a.flags.length >= 6);
   await sql(`insert into wms_idempotency(key, scope, created_at) values ('stuck:1','x', now() - interval '10 minutes')`);
   const b = (await call('GET', '/wms/v1/ops/status', 'admin')).body; assert.equal(b.healthy, false); assert.ok(b.problems.some((x) => /stuck/.test(x))); await sql(`delete from wms_idempotency where key='stuck:1'`);
   assert.equal((await call('GET', '/wms/v1/ops/status', 'wh')).status, 403);

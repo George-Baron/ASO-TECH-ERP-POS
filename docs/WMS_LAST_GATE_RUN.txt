@@ -1,6 +1,6 @@
-WMS release gate, 2026-12-28T21:20Z, commit b65aff7
+WMS release gate, 2026-12-29T04:44Z, commit 855f62a
 PASS  server suites (api, wms, locations, inbound, mobile, picking, packing, replenish, counting, command, readiness, manufacturing engineering, planning and execution)
-PASS  migrations: build, run twice, roll back 020 to 001, rebuild
+PASS  migrations: build, run twice, roll back 022 to 001, rebuild
 PASS  phone page (scan.html)
 PASS  command centre page
 PASS  warehouse tools page
@@ -25,6 +25,7 @@ PASS  CRM page (real gateway, real browser)
 PASS  HR page (real gateway, real browser)
 PASS  Projects, helpdesk and logistics pages (real gateway, real browser)
 PASS  Reports page (real gateway, real browser)
+PASS  Administration and My security pages (real gateway, real browser)
 PASS  sign-in history and lock panel (real gateway, real browser)
 PASS  sync safety (remembered sync, retry, 24h warning, server check, auto roll-over)
 PASS  stock index stays correct when updated incrementally

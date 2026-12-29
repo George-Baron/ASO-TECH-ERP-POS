@@ -20,6 +20,12 @@ export function makeApprovals(pool, audit) {
       if (!uid) continue;
       await db.query('insert into erp_notification(company_id,user_id,kind,title,body,link,request_id) values ($1,$2,$3,$4,$5,$6,$7)',
         [company, uid, n.kind, n.title, n.body || null, n.link ? JSON.stringify(n.link) : null, n.requestId || null]);
+      try {   // a copy by email or text when the person has contact details (needs migration 021); a failure here never blocks the approval
+        await db.query('savepoint ntf');
+        await db.query(`insert into erp_outbox(company_id,channel,to_addr,subject,body,ref) select $2, 'email', email, $3, $4, 'notification' from erp_contact where user_id = $1 and email is not null`, [uid, company, String(n.title).slice(0, 200), String(n.body || n.title).slice(0, 2000)]);
+        await db.query(`insert into erp_outbox(company_id,channel,to_addr,subject,body,ref) select $2, 'sms', phone, null, $3, 'notification' from erp_contact where user_id = $1 and phone is not null`, [uid, company, String(n.title).slice(0, 300)]);
+        await db.query('release savepoint ntf');
+      } catch { await db.query('rollback to savepoint ntf').catch(() => {}); }
     }
   }
   // people who can act at this level now: users holding a step role (branch rule applies) plus anyone with an active delegation from such a user

@@ -7,7 +7,7 @@ import { makeGapsRepo } from './gaps_repository.js';
 import { makeGapsServices } from './gaps_services.js';
 export function mountWms({ pool, env, readBody, verify, fetchImpl }) {
   const repo = { ...makeRepo(pool), ...makeGapsRepo(pool) };
-  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo, verify, fetchImpl });
+  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo, verify, fetchImpl, module: 'wms' });
   return makeRouter({ authenticate, services: { ...makeServices(repo), ...makeGapsServices(repo) }, readBody });
 }
 

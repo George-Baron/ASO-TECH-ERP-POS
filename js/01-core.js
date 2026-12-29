@@ -89,7 +89,7 @@ const ROLES={
  sales:{label:'Sales / POS',p:['v:dash','v:pos','v:dos','v:ret','v:prods','v:partners','pos.sell','pos.disc','pos.session','v:quotes','v:sales','do.create','partner.edit','return.make']},
  accounts:{label:'Accounts',p:['v:dash','v:sales','v:acct','v:po','v:dos','v:ret','v:stock','v:prods','v:partners','scope.all','bill.create','landed.cost','bill.override','pay','je.manual','audit','period.close']}};
 Object.keys(ROLES).forEach(k=>{if(k!=='admin')ROLES[k].p.push('v:ops','v:inbox');if(ROLES[k].p.includes('v:stock'))ROLES[k].p.push('v:sstock');if(ROLES[k].p.includes('v:po'))ROLES[k].p.push('v:psrv');if(ROLES[k].p.includes('v:acct'))ROLES[k].p.push('v:asrv')});ROLES.manager.p.push('ops.manage');
-const can=(p,u)=>{u=u||U;if(!u)return false;const r=ROLES[u.role];return !!r&&(r.p.includes('*')||r.p.includes(p))};
+const can=(p,u)=>{if(!u&&p.startsWith('v:')&&window.ASO_DENIED&&window.ASO_DENIED.includes(p.slice(2)))return false;u=u||U;if(!u)return false;const r=ROLES[u.role];return !!r&&(r.p.includes('*')||r.p.includes(p))};
 const need=p=>can(p)?true:(alert('Your role ('+(U?ROLES[U.role].label:'none')+') is not allowed to do this.'),false);
 const B=(p,h)=>can(p)?h:'';
 function approve(perm,cb){if(can(perm))return cb(U);
@@ -203,7 +203,7 @@ function render(){
  if(!S.users.length){shell();$('#main').innerHTML=setupPage();return}
  if(!U){shell();$('#main').innerHTML=loginPage();return}
  if(!can('v:'+page))page=homePage();
- shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,web:webPage,work:workPage,rest:restPage,desk:deskPage,log:logPage,rpt:rptPage,inbox:inboxPage,sstock:sstockPage,psrv:psrvPage,asrv:asrvPage,vouch:vouchPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
+ shell();$('#main').innerHTML=({dash,pos:posPage,po:poPage,stock:stockPage,web:webPage,work:workPage,rest:restPage,desk:deskPage,log:logPage,rpt:rptPage,adm:admPage,me:mePage,inbox:inboxPage,sstock:sstockPage,psrv:psrvPage,asrv:asrvPage,vouch:vouchPage,dos:dosPage,quotes:quotesPage,sales:salesPage,ops:opsPage,mfg:mfgPage,qm:qmPage,crm:crmPage,hr:hrPage,wms:wmsPage,proj:projPage,bi:biPage,ret:retPage,prods:prodsPage,partners:partnersPage,acct:acctPage,studio:studioPage,set:settingsPage})[page]()}
 const ro=()=>scope()==='ALL'||scope().startsWith('CO:')?'<p class="mu">Viewing '+(scope()==='ALL'?'all branches':'a whole company')+'. Actions are recorded for this device\'s branch.</p>':'';
 const search=ph=>`<input id="q" placeholder="${ph||'Search…'}" value="${esc(q)}" oninput="setQ(this.value)">`;
 const firstN=(arr,f,n)=>{const o=[];for(let i=0;i<arr.length&&o.length<n;i++)if(f(arr[i]))o.push(arr[i]);return o};

@@ -392,7 +392,7 @@ async function cloudBoot(){let lock=false;try{lock=sessionStorage.getItem('aso_l
  catch(e){U=null;if(netErr(e))CS.err='';else CS.err=e.message}}
 async function cloudLogin(){if(now()<lockUntil)return alert('Too many attempts. Wait '+Math.ceil((lockUntil-now())/1000)+' seconds.');
  const un=$('#lu').value.trim(),pw=$('#lpw').value;if(!un||!pw)return alert('Enter your username and password');
- try{let u;try{if(!window.supabase)throw new Error('failed to fetch');u=await DB.signIn(un,pw)}
+ try{let u;try{if(!window.supabase)throw new Error('failed to fetch');u=await DB.signIn(un,pw);if(window.mfaGate)await window.mfaGate()}
   catch(e){if(!netErr(e)&&window.supabase)throw e;const prof=await offUnlock(un.toLowerCase(),pw);offEnter(prof);fails=0;try{sessionStorage.removeItem('aso_lock')}catch(_){}page='dash';bump();render();return}
   await cloudEnter(u.id);offRemember(un.toLowerCase(),pw,U);CS.err='';try{sessionStorage.removeItem('aso_lock')}catch(_){}fails=0;page=homePage();bump();render();try{API.configured()&&API.loginOk().catch(()=>{})}catch(_){}}
  catch(e){U=null;if(/invalid login/i.test(e.message))try{API.configured()&&API.loginFailed(un).catch(()=>{})}catch(_){}if(++fails>=5){fails=0;lockUntil=now()+30000}alert(/invalid login/i.test(e.message)?'Wrong username or password':e.message)}}
