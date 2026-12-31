@@ -50,6 +50,10 @@ test('plan: today or later, active vehicle and driver, orders ready, no double b
   assert.equal((await plan('sales')).status, 403); assert.equal((await plan('whs', { date: '2020-01-01' })).status, 422); assert.equal((await plan('whs', { orders: [] })).status, 422); assert.equal((await plan('whs', { driverId: ID.sales })).status, 422); assert.equal((await plan('whs', { vehicleId: 'nope' })).status, 404);
   assert.equal((await plan('whs', { orders: [draft.id] })).body.code, 'LOG_DO_STATE'); assert.equal((await plan('whs', { orders: [o1.id, o2.id, big.id] })).body.code, 'LOG_OVER_CAPACITY'); assert.equal((await plan('whs', { orders: [o1.id, o2.id, big.id], allowOver: true })).status, 403);
   const r = await plan('whs'); assert.equal(r.status, 201); trip = r.body.trip; assert.match(trip.no, /^TRP-MAIN-S-?\d{4}$/); assert.equal(trip.units, 7); assert.equal(trip.stops[0].cust, 'Big Customer'); assert.equal(trip.stops[0].address, '12 Marina');
+  { const ids = trip.stops.map((x) => x.doId), seq = (who, order) => call('POST', LG + '/trips/' + trip.id + '/sequence', who, { order });
+    assert.equal((await seq('sales', ids)).status, 403); assert.equal((await seq('whs', [ids[0]])).status, 422); assert.equal((await seq('whs', [ids[0], ids[0]])).status, 422);
+    const rv = await seq('whs', [...ids].reverse()); assert.equal(rv.status, 200); assert.equal(rv.body.trip.stops[0].doId, ids[1]); assert.equal(rv.body.trip.stops[0].seq, 1);
+    assert.equal((await seq('whs', ids)).body.trip.stops[0].doId, ids[0]); trip = (await call('GET', LG + '/trips/' + trip.id, 'whs')).body.trip; }
   assert.equal((await plan('whs', { orders: [big.id] })).body.code, 'LOG_DOUBLE_BOOKED');                       // same vehicle, same day
   assert.equal((await plan('whs', { vehicleId: truck.id, driverId: ID.drv2, orders: [o1.id] })).body.code, 'LOG_DO_TAKEN');
   assert.equal((await plan('whs', { vehicleId: truck.id, driverId: ID.drv })).body.code, 'LOG_DOUBLE_BOOKED'); // same driver
@@ -71,7 +75,11 @@ test('stops: delivered posts the delivery through Sales; failed needs a reason; 
   const S = LG + '/trips/' + trip.id + '/stop', C = LG + '/trips/' + trip.id + '/complete';
   assert.equal((await call('POST', S, 'whs', { seq: 1, result: 'delivered' })).status, 403);                  // posting accounts needs sales or manager
   assert.equal((await call('POST', S, 'whs', { seq: 1, result: 'failed' })).status, 422); assert.equal((await call('POST', S, 'whs', { seq: 9, result: 'failed', reason: 'x' })).status, 404); assert.equal((await call('POST', S, 'whs', { seq: 1, result: 'maybe' })).status, 422);
-  const d = await call('POST', S, 'sales', { seq: 1, result: 'delivered', receivedBy: 'Mrs Ade' }); assert.equal(d.status, 200); assert.equal(d.body.trip.stops[0].status, 'delivered');
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64'), up = (rec) => call('POST', '/erp/v1/documents', 'sales', { module: 'logistics', entity: 'stop', record: rec, filename: 'proof.png', data_base64: png });
+  assert.equal((await call('POST', S, 'sales', { seq: 1, result: 'delivered', lat: 95, lng: 3 })).body.code, 'LOG_BAD_GPS'); assert.equal((await call('POST', S, 'sales', { seq: 1, result: 'delivered', proofDoc: 'nope' })).body.code, 'LOG_NO_PROOF');
+  const wrong = await up('other:1'); assert.equal((await call('POST', S, 'sales', { seq: 1, result: 'delivered', proofDoc: wrong.body.document ? wrong.body.document.id : wrong.body.id })).body.code, 'LOG_NO_PROOF');
+  const ph = await up(trip.id + ':1'); assert.equal(ph.status, 201, JSON.stringify(ph.body)); const phId = ph.body.document ? ph.body.document.id : ph.body.id;
+  const d = await call('POST', S, 'sales', { seq: 1, result: 'delivered', receivedBy: 'Mrs Ade', lat: 6.4541, lng: 3.3947, proofDoc: phId }); assert.deepEqual(d.body.trip.stops[0].gps, { lat: 6.4541, lng: 3.3947 }); assert.equal(d.body.trip.stops[0].proofDoc, phId); assert.equal(d.status, 200); assert.equal(d.body.trip.stops[0].status, 'delivered');
   assert.equal((await sql(`select data->>'status' s from records where coll='dos' and id=$1`, [o1.id])).rows[0].s, 'delivered'); assert.equal((await sql(`select count(*)::int c from records where coll='invoices' and data->>'doId'=$1`, [o1.id])).rows[0].c, 1);
   assert.equal((await call('POST', S, 'sales', { seq: 1, result: 'delivered' })).status, 409);
   assert.equal((await call('POST', C, 'whs', { odometer: 1100 })).body.code, 'LOG_OPEN_STOPS');

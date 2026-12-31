@@ -1,6 +1,6 @@
 // Server-side report engine: read-only, parameterised, answered from the summary and the typed monthly tables (migration 013).
 // Nothing here accepts SQL from the browser. Every report is a fixed query with validated parameters.
-import { makeAuth } from '../wms/auth.js';
+import { makeAuth, mfaGate } from '../wms/auth.js';
 import { makeRepo } from '../wms/repository.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -100,7 +100,7 @@ export function makeReportEngine(pool) {
 
 export function mountReport({ pool, env, readBody, verify, fetchImpl }) {
   const engine = makeReportEngine(pool);
-  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo: makeRepo(pool), verify, fetchImpl });
+  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo: makeRepo(pool), verify, fetchImpl, mfa: mfaGate(pool, env.REQUIRE_MFA === '1') });
   const handler = async (req, res, parts, origin) => {
     const J = (code, o, extra = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra }); res.end(JSON.stringify(o)); };
     res.setHeader('access-control-allow-origin', origin || '*'); res.setHeader('access-control-allow-headers', 'authorization, content-type, x-branch'); res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');

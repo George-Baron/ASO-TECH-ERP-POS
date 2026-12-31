@@ -29,6 +29,8 @@ run "POS gateway page (real gateway, real browser)" bash -c 'timeout 200 python3
 run "CRM page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/crm_page_test.py'
 run "HR page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/hr_page_test.py'
 run "Projects, helpdesk and logistics pages (real gateway, real browser)" bash -c 'timeout 200 python3 tests/projects_helpdesk_logistics_page_test.py'
+run "Accounting extras page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/accounting_extras_page_test.py'
+run "Procurement extras page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/procurement_extras_page_test.py'
 run "Reports page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/reports_page_test.py'
 run "Administration and My security pages (real gateway, real browser)" bash -c 'timeout 200 python3 tests/admin_page_test.py'
 run "sign-in history and lock panel (real gateway, real browser)" bash -c 'timeout 200 python3 tests/identity_panel_test.py'

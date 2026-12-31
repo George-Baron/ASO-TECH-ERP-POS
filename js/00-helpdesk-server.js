@@ -15,6 +15,7 @@
   {label:'Close',when:r=>r.status==='solved',confirm:'Close this ticket? It is final.',path:r=>T(r)+'/status',body:()=>({status:'closed'}),ok:'Closed.'},
   {label:'Assign',when:isOpen,fields:[{label:'Assign to',sel:users}],path:r=>T(r)+'/assign',body:(r,v)=>({asg:v[0]}),ok:'Assigned.'},
   {label:'Priority',when:isOpen,fields:[{label:'Priority',sel:PRI}],path:r=>T(r)+'/priority',body:(r,v)=>({priority:v[0]}),ok:'Priority changed; the deadline is recalculated.'},
+  {label:'Email customer',when:r=>r.status!=='closed',fields:[{label:'Message',area:true},{label:'Send to (blank = the customer\'s email address)',type:'email'}],path:r=>T(r)+'/email',body:(r,v)=>({message:v[0],to:v[1]||undefined}),ok:r=>(r&&r.note)||'Queued.'},
   {label:'Add note',when:r=>r.status!=='closed',fields:[{label:'Note'}],path:r=>T(r)+'/note',body:(r,v)=>({text:v[0]}),ok:'Note added.'}];
  window.tkOpen=async id=>{try{const r=await API.get('/helpdesk/tickets/'+e(id),SG.opts(SG.mods.helpdesk)),t=r.ticket;
   modal(`<h3>${esc(t.no)} · ${esc(t.title)}</h3><p><span class="tag">${esc(t.status)}</span> ${esc(t.priority)} priority${t.ref?' · ref '+esc(t.ref):''}</p>${t.descr?`<p>${esc(t.descr)}</p>`:''}<div class="tw"><table>${t.notes.slice().reverse().map(n=>`<tr><td class="mu" style="white-space:nowrap">${esc(new Date(n.t).toLocaleString())}</td><td><b>${esc(n.by)}</b>: ${esc(n.txt)}</td></tr>`).join('')}</table></div><div class="ac"><button class="b2" onclick="closeM()">Close</button></div>`,1)}catch(x){toast(x.message)}};

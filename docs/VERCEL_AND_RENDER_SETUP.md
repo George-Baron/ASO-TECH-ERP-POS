@@ -27,6 +27,7 @@ Project settings (already in `vercel.json`, nothing to type): Framework "Other",
 | `WMS_ALLOWED_ORIGIN` | yes | your Vercel address, e.g. `https://aso-tech.vercel.app`. Add your own domain too when you attach one (comma-separated if several) |
 | `CRON_SECRET` | yes | a long random string (30+ characters) you invent; protects the `/jobs/*` endpoints |
 | `SUPABASE_SERVICE_KEY` | only to create users and reset passwords from Administration | the Supabase **service_role** key. Set it ONLY here in Render, never in Vercel, config.js or the repo. Leave it out and Administration shows a plain message; users can still be added in Settings. |
+| `REQUIRE_MFA` | optional | `1` makes every server route refuse a person who has a verified authenticator unless they signed in with the second step (token claim `aal2`). People with no authenticator are not blocked, so enrol everyone on the Security page first. Not tried against live Supabase yet: test with one account before switching it on. |
 | `ASO_EMAIL_DOMAIN` | optional | the fake email domain used for logins, default `aso-tech.app` (must match `emailDomain` in config.js) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | only for email notices | a Resend account key and a verified sender address |
 | `TWILIO_SID`, `TWILIO_TOKEN`, `SMS_FROM` | only for text notices | Twilio account details |

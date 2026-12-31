@@ -217,7 +217,7 @@ test('tick: runs webhooks, engine and enabled agents once, records job state, re
   assert.equal(a.s, 200); assert.ok(a.j.webhooks); assert.ok(a.j.engine); assert.equal(a.j.ai[0].agent, 'inventory');
   const b = await call('POST', '/jobs/tick', { h: cron });
   assert.ok(b.j.webhooks); assert.equal(b.j.engine, undefined); assert.equal(b.j.ai, undefined);   // not due again yet
-  assert.deepEqual((await q('select name from server_jobs order by 1')).rows.map((x) => x.name), ['ai:inventory', 'approvals', 'engine', 'outbox', 'reports-nightly', 'webhooks']);
+  assert.deepEqual((await q('select name from server_jobs order by 1')).rows.map((x) => x.name), ['ai-rules', 'ai:inventory', 'approvals', 'engine', 'outbox', 'reports-nightly', 'scheduled-reports', 'webhooks']);
   // two ticks at once: one is skipped
   const [x, y] = await Promise.all([call('POST', '/jobs/tick', { h: cron }), call('POST', '/jobs/tick', { h: cron })]);
   assert.ok([x.j.skipped, y.j.skipped].filter(Boolean).length <= 1);

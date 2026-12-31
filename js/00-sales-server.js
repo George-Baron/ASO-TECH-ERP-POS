@@ -11,6 +11,8 @@
   cols:{rows:['no','date','customer','status','valid','total']},
   row:{rows:[
    {label:'Send',when:r=>r.status==='draft',path:r=>'/sales/quotes/'+e(rid(r))+'/send',ok:r=>'Quotation sent.'},
+   {label:'Email',when:r=>['sent','accepted'].includes(r.status),fn:r=>SG.docMail('/sales/quotes/'+e(rid(r))+'/email')},
+   {label:'Print / PDF',fn:r=>SG.docPrint('/sales/quotes/'+e(rid(r))+'/print')},
    {label:'Check approval',when:r=>r.status==='awaiting',path:r=>'/sales/quotes/'+e(rid(r))+'/settle',ok:'Approval result applied.'},
    {label:'Accepted',when:r=>r.status==='sent',path:r=>'/sales/quotes/'+e(rid(r))+'/decide',body:()=>({decision:'accept'}),ok:'Marked accepted.'},
    {label:'Rejected',when:r=>r.status==='sent',fields:[{label:'Reason (optional)'}],path:r=>'/sales/quotes/'+e(rid(r))+'/decide',body:(r,v)=>({decision:'reject',reason:v[0]}),ok:'Marked rejected.'},

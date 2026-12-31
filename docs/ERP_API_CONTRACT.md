@@ -151,6 +151,11 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/crm/pipeline` | GET | view | | stages, openValue, forecast, overdue, winRate | 403 |
 | `/crm/customers` | GET | view | | `{rows[{id,name,orders,total,last,contacts}]}` | 403 |
 | `/crm/customers/:id/contacts` | GET / POST | view / sales+ | `{kind, text, next?, branch?}` | contact history / `{contact}` | 404, 422 |
+| `/crm/tasks?status=&lead=&partner=&overdue=1&mine=1` | GET | | `{today, overdue, rows[{..., overdue}]}`; sales staff see only their own | 403 |
+| `/crm/tasks` | POST | `{lead or partner, title, due, owner?, note?}` | `{task}` 201; only a manager can give a task to someone else | 403, 404, 422 |
+| `/crm/tasks/:id/done\|cancel\|reopen\|move` | POST | `{result?}` / `{due}` | `{task}`; owner or manager only | 403, 409 `CRM_TASK_STATE`, 422 |
+| `/crm/leads/import` | POST | `{rows[{name,company,phone,email,source,value,next}], branch?, commit?}` | checks first; any error means nothing is saved; duplicates of open leads are skipped; `commit:true` saves | 403, 422 |
+| `/crm/leads/export`, `/crm/customers/export` | GET | | `{filename, csv}` | 403 |
 
 ## HR and payroll (`/erp/v1/hr`) - administrators and managers only
 | Path | Method | Body | Result | Errors |
@@ -162,6 +167,14 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/hr/leaves` | GET / POST | `{emp, type, from, to, reason?}` | rows / `{leave}` | 409 `HR_LEAVE_OVERLAP/HR_PAY_LOCKED`, 422 |
 | `/hr/leaves/:id/decide` | POST | `{decision: approve/reject}` | `{leave}` | 409 `HR_LEAVE_DONE/HR_LEAVE_OVERLAP` |
 | `/hr/payroll` | GET / POST | `{branch?, month: YYYY-MM}` | rows / `{payroll}` (server-calculated) | 409 `HR_PAY_EXISTS`, 422 `HR_FUTURE/HR_NO_STAFF/HR_BAD_MONTH` |
+| `/hr/leaves/balances?year=&branch=` | GET | | `{year, limits, rows[{emp,name,annual{entitlement,carried,used,pending,left},sick{...},unpaid,other}]}`; limits from settings `leaveAnnual`, `leaveSick`, `leaveCarry` (0 = no limit); first-year entitlement prorated by months | 403 |
+| `/hr/leaves/:id/decide` (approve) | POST | `{decision:"approve", override?:true}` | refused when annual or sick days would go below zero; only an administrator may send `override:true` (audited as `override`) | 409 `HR_NO_BALANCE` |
+| `/hr/payroll/:id/payslip?emp=` | GET | | `{html}` print page (posted or paid payroll only) | 404, 409 `HR_BAD_STATE` |
+| `/hr/payroll/:id/payslips/email` | POST | `{emp?}` | `{queued, sent[], skipped[]}`; employees without an email address are skipped; goes through the outbox | 409 `HR_BAD_STATE` |
+| `/hr/jobs` | GET / POST | POST `{id?, title, dept?, open, status open/closed, descr?, branch}` | rows with applicant and hired counts / `{job}` | 403, 422 |
+| `/hr/applicants?job=&status=` | GET / POST | POST `{job, name, phone or email, source?, note?}` | rows / `{applicant}` 201 | 409 `HR_APPLIED/HR_JOB_CLOSED`, 422 |
+| `/hr/applicants/:id/stage` | POST | `{stage: screening/interview/offer/rejected, note?}` | `{applicant}` with history | 409 `HR_APPLICANT_DONE`, 422 |
+| `/hr/applicants/:id/hire` | POST | `{salary, start, title?}` | creates the employee through the normal HR service, marks the applicant hired, closes the job when filled; `{applicant, employee}` | 409 `HR_APPLICANT_DONE`, 422 |
 | `/hr/payroll/:id` | GET | | `{payroll}` | 403, 404 |
 | `/hr/payroll/:id/verify` | POST | | `{payroll}` | 403 `HR_SAME_PERSON`, 409 `HR_BAD_STATE` |
 | `/hr/payroll/:id/post` | POST | | posts journal 6020 / 2320 / 2310 | 409, 422 `ACC_PERIOD_CLOSED` |
@@ -181,6 +194,7 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/projects/tasks/:id/status` | POST | owner or manager | `{status: open/doing/done/cancelled, note?}` |
 | `/projects/:id/time` | POST | view roles | `{date, hours, note, rate?}`; 409 `PRJ_DAY_FULL`; response has `overBudget` |
 | `/projects/:id/costs` | POST | admin, manager | `{date, amount, desc}`; response has `overBudget` |
+| `/projects/:id/gantt` | GET | | `{from, to, days, todayOffset, rows[{title, owner, start, due, offset, span, status, late}]}` | 403, 404 |
 
 ## Helpdesk (`/erp/v1/helpdesk`)
 | Path | Method | Roles | Notes |
@@ -190,6 +204,7 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/helpdesk/tickets/:id/status` | POST | edit roles | `{status, note?}`; solving needs a note (422 `TKT_NEED_NOTE`); closing is manager-only; 409 `TKT_BAD_MOVE`, `TKT_CLOSED` |
 | `/helpdesk/tickets/:id/{assign,priority,note}` | POST | edit roles | priority recalculates the deadline |
 | `/helpdesk/report`, `/helpdesk/sla` | GET | view | `/helpdesk/sla` POST (manager) sets hours for low, normal, high, urgent |
+| `/helpdesk/tickets/:id/email` | POST | `{message, to?}` | queues an email to the customer, adds a note to the ticket; `{queued, to, ticket}` | 403, 404, 409 `TKT_CLOSED`, 422 `TKT_TEXT/DOC_NO_EMAIL` |
 
 ## Logistics (`/erp/v1/logistics`)
 | Path | Method | Roles | Notes |
@@ -203,6 +218,8 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/logistics/fuel` | GET / POST | view / plan roles | odometer cannot go backwards |
 | `/logistics/report` | GET | non-driver view roles | trips, success rate, km, fuel, cost per km, litres per 100 km |
 | `/staff?roles=a,b` | GET | admin, manager, sales, accounts, warehouse, purchasing | active staff with real ids for pickers |
+| `/logistics/trips/:id/sequence` | POST | `{order:[doId,...]}` every stop once | planned trips only; `{trip}` with new `seq` | 409 `LOG_TRIP_STATE`, 422 `LOG_BAD_ORDER` |
+| `/logistics/trips/:id/stop` (extra fields) | POST | `lat`, `lng` (phone location), `proofDoc` (id of a photo uploaded through `/documents` with module `logistics`, entity `stop`, record `<tripId>:<seq>`) | saved on the stop as `gps` and `proofDoc` | 422 `LOG_BAD_GPS/LOG_NO_PROOF` |
 
 ## Reports (`/erp/v1/insights`, GET only)
 | Path | Roles | Notes |
@@ -211,6 +228,11 @@ Per-sale refusal codes: `POS_NO_PRODUCT, POS_BAD_QTY, POS_BAD_PRICE, POS_UNBALAN
 | `/insights/receivables`, `/payables?asof=&branch=` | admin, manager, accounts | ageing buckets current, 31-60, 61-90, 90+ per party |
 | `/insights/cash?asof=&branch=` | admin, manager, accounts | accounts 1000, 1010 and bank-flagged accounts |
 | `/insights/sales/product|customer|branch?from=&to=&limit=` | admin, manager, accounts, sales | revenue before tax, cost, margin; 422 on bad dates |
+| `/insights/catalogue` | GET | | the list of reports, periods and schedules | 403 |
+| `/insights/run?report=&period=month\|last30\|ytd&from=&to=&asof=&branch=` | GET | | `{title, columns, rows, total, chart{labels,values}}` for receivables, payables, cash, sales-product, sales-customer, sales-branch, kpis | 403, 422 `RP_UNKNOWN` |
+| `/insights/export?report=...` | GET | same | `{filename, csv}` | 403 |
+| `/insights/saved` | GET / POST | POST `{name, report, period, every daily/weekly/monthly?, to_email?}` | your saved reports (administrator sees all); a report you may not see is refused when saving | 403, 422 |
+| `/insights/saved/:id/run`, `/insights/saved/:id/delete`, `/insights/saved/run-due` | GET / POST / POST | | runs with the permissions of the person who saved it; run-due is administrator only and is also run by the server every 15 minutes | 403, 404 |
 Users tied to one branch always get their own branch only.
 
 ## Administration (`/erp/v1/admin`, administrator only unless noted)
@@ -235,3 +257,42 @@ Users tied to one branch always get their own branch only.
 | `/ai/agents/:name/run` | POST | admin | runs once; result `{status, created, requests, rejected}` |
 | `/ai/runs` | GET | admin, manager, auditor | recent runs without the facts |
 | `/ai/suggestions`, `/ai/suggestions/:id/decide` | GET / POST | read: admin, manager, auditor; decide: admin, manager | `{decision: accept|dismiss, note}`; 409 when already decided |
+| `/ai/chat` | POST | `{question}` | `{answer, sections, readOnly:true, left}`; the model gets only the figures the asker may see, no tools; 30 questions a day each | 429 `AI_LIMIT`, 503 `AI_UNAVAILABLE` |
+| `/ai/rules` | GET / POST | POST `{name, type overdue_invoices/overdue_bills/late_tickets/stale_leads, threshold, priority, assignee?}` | rules (administrator creates, administrator or manager reads) | 403, 422 |
+| `/ai/rules/:id/toggle\|delete`, `/ai/rules/run`, `/ai/rules/:id/run` | POST | | administrator only; a rule creates one open task per match and nothing else | 403, 404 |
+
+## Accounting extras (`/erp/v1/accounting`)
+| Path | Method | Roles | Body / query | Notes |
+|---|---|---|---|---|
+| `/currencies` | GET, POST | view: admin, accounts, manager; set: admin, accounts | `{code, name?, rate, date?}` | rate = your money per one unit; history in `/currencies/rates?code=` |
+| `/fx-journals` | POST | admin, accounts, manager | `{branch, currency, date, memo, ref, lines[{acc,dr,cr,an?}]}` in the foreign currency | 422 ACC_NO_CURRENCY, ACC_NO_RATE, ACC_UNBALANCED |
+| `/analytics` | GET, POST | set: admin, accounts | `{code, name, active?}` | `/analytics/report?from&to&branch` gives income, cost, result |
+| `/reports/tax` | GET | admin, accounts, manager | `from, to, branch` | output tax, input tax, VAT payable, withheld |
+| `/tax-returns` | GET, POST | file: admin, accounts | `{branch, from, to, settle?, payAccount?, note?}` | 409 ACC_TAX_FILED, ACC_TAX_OVERLAP |
+| `/journals/import` | POST | admin, accounts | `{branch, source, rows[{group,date,ref,memo,acc,dr,cr,an?}], commit?}` | dry run unless `commit: true`; all-or-nothing; repeat skips |
+
+## Document email and print
+| Path | Method | Roles | Body | Notes |
+|---|---|---|---|---|
+| `/sales/quotes/:id/email` | POST | admin, manager, sales | `{to?}` (defaults to the customer email) | 409 DOC_NOT_READY unless sent/accepted; 422 DOC_NO_EMAIL; queued in `erp_outbox` |
+| `/sales/quotes/:id/print` | GET | same | | `{html, no}` |
+| `/procurement/pos/:id/email` | POST | admin, manager, purchasing | `{to?}` (defaults to the supplier email) | only confirmed or partial orders |
+| `/procurement/pos/:id/print` | GET | same | | `{html, no}` |
+
+## Procurement claims, import and export (`/erp/v1/procurement`)
+| Path | Method | Roles | Body | Notes |
+|---|---|---|---|---|
+| `/claims` | GET, POST | list: admin, manager, purchasing, accounts; raise: admin, manager, purchasing | `{poId, kind: damaged/short/price/other, reason, lines[{p,q}] or amount}` | 409 CLM_OVER, CLM_NOT_RECEIVED, CLM_NOT_SHORT |
+| `/claims/:id/send` | POST | admin, manager, purchasing | `{to?}` | queues an email when the supplier has an address |
+| `/claims/:id/settle` | POST | admin, accounts | `{how: credit/refund, amount?, account?, date?}` | posts to the ledger; 409 CLM_STATE if not open or sent |
+| `/claims/:id/close` | POST | admin, manager, purchasing | `{reason}` | |
+| `/claims/export`, `/prices/export`, `/pos/export` | GET | view roles | | `{filename, csv}`, formula-safe |
+| `/prices/import` | POST | admin, manager, purchasing | `{rows[{vendor,product,price,minq?,from?,to?}], commit?}` | dry run unless `commit: true`; all or nothing |
+
+## Subcontracting (`/erp/v1/procurement/subcontracts`)
+| Path | Method | Roles | Body | Notes |
+|---|---|---|---|---|
+| `/` | GET, POST | list: purchasing, manager, admin, warehouse, accounts; create: admin, manager, purchasing | `{branch, vendorId, product, qty, fee, due?, components[{p,q}], note?}` | |
+| `/:id/send` | POST | admin, manager, purchasing, warehouse | `{loc}` | takes components out of stock; 409 SUB_STATE |
+| `/:id/receive` | POST | same | `{qty, loc?, lot?}` | goods in at (component cost + fee) / qty; books the fee; 409 SUB_OVER |
+| `/:id/close`, `/:id/cancel` | POST | close: floor roles; cancel: purchasing | | close puts unused components back |

@@ -1,0 +1,91 @@
+// Run: node --test test/accounting_extras.test.mjs   (needs local Postgres on 5444)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { execSync } from 'node:child_process';
+process.env.DATABASE_URL = 'postgres://pgt@localhost:5444/asor_acx?host=/tmp'; process.env.PGSSL = 'off'; process.env.ERP_RATE_PER_MINUTE = '5000';
+const dir = new URL('.', import.meta.url).pathname;
+execSync(`bash ${dir}wms_setup_db.sh`, { stdio: 'ignore', env: { ...process.env, DBN: 'asor_acx' } });
+const { pool, makeServer } = await import('../server.js');
+const sql = (s, p) => pool.query(s, p);
+const ID = { admin: '00000000-0000-0000-0000-0000000000a1', mgr: '00000000-0000-0000-0000-0000000000a2', whs: '00000000-0000-0000-0000-0000000000b1', sales: '00000000-0000-0000-0000-0000000000c1', acct: '00000000-0000-0000-0000-0000000000f1', b2: '00000000-0000-0000-0000-0000000000e1' };
+await sql('insert into auth.users(id) select unnest($1::uuid[])', [Object.values(ID)]);
+await sql(`insert into profiles(id,username,name,role,branch_id,active,company_id) values ($1,'a','Admin','admin','ALL',true,'MAIN'),($2,'m','Mgr','manager','B1',true,'MAIN'),($3,'w','Whs','warehouse','B1',true,'MAIN'),($4,'s','Sales','sales','B1',true,'MAIN'),($5,'ac','Acct','accounts','ALL',true,'MAIN'),($6,'e','B2','sales','B2',true,'MAIN')`, [ID.admin, ID.mgr, ID.whs, ID.sales, ID.acct, ID.b2]);
+const rec = (coll, id, data) => sql('insert into records(coll,id,data,u) values ($1,$2,$3,1)', [coll, id, JSON.stringify(data)]);
+const sent = []; const auths = [];
+const fakeFetch = async (url, o = {}) => { const u = String(url); const b = o.body && typeof o.body === 'string' && o.body[0] === '{' ? JSON.parse(o.body) : o.body; if (u.includes('/auth/v1/admin/users')) { const m = /users\/?([^/?]*)/.exec(u)[1]; auths.push([o.method, m, b]); if (o.method === 'POST') { const id = '00000000-0000-0000-0000-00000000' + String(9000 + auths.length); await pool.query('insert into auth.users(id) values ($1)', [id]); return { ok: true, json: async () => ({ id }) }; } return { ok: true, json: async () => ({}) }; } sent.push([u, o.headers, b]); return { ok: !globalThis.PROVIDER_DOWN, status: globalThis.PROVIDER_DOWN ? 500 : 200, json: async () => ({}) }; };
+const srv = makeServer({ erpFetch: fakeFetch, erpEnv: { SUPABASE_URL: 'https://sb.test', SUPABASE_SERVICE_KEY: 'svc-secret-key', RESEND_API_KEY: 'rk', EMAIL_FROM: 'a@b.test' }, wmsVerify: async (t) => ID[t.replace(/^tok-/, '').replace(/-+$/, '')] || null });
+await new Promise((r) => srv.listen(0, r)); const port = srv.address().port;
+const call = (method, path, who, body) => new Promise((res, rej) => {
+  const h = { 'content-type': 'application/json' }; if (who) h.authorization = 'Bearer tok-' + who + '-'.repeat(Math.max(0, 22 - who.length));
+  const rq = http.request({ port, method, path, headers: h }, (r) => { let d = ''; r.on('data', (c) => d += c); r.on('end', () => { let b = d; try { b = JSON.parse(d); } catch {} res({ status: r.statusCode, body: b }); }); });
+  rq.on('error', rej); if (body) rq.write(JSON.stringify(body)); rq.end();
+});
+test.after(async () => { srv.close(); await pool.end(); });
+await rec('branches', 'B1', { name: 'Main', code: 'MAIN', kind: 'warehouse' }); await rec('branches', 'B2', { name: 'Shop 2', code: 'S2', kind: 'shop' });
+await rec('locations', 'DSP1', { name: 'DISPATCH', type: 'dispatch', branchId: 'B1' });
+for (const [id, nm] of [['1100','Receivables'],['4000','Sales'],['4030','Delivery income'],['2200','Output tax'],['5000','Cost of sales'],['1200','Inventory'],['1000','Cash'],['1010','Bank'],['6020','Salaries']]) await rec('accounts', id, { name: nm, type: id[0] === '1' ? 'asset' : id[0] === '2' ? 'liability' : id[0] === '4' ? 'income' : 'expense' });
+await rec('_settings', 'main', { taxRate: 10 }); await rec('partners', 'C1', { name: 'Big Customer', type: 'customer', address: '12 Marina' }); await rec('products', 'P1', { name: 'Rice', sku: 'P1', cost: 60, price: 100 });
+for (const [id, nm, t] of [['1300', 'VAT input', 'asset'], ['2300', 'x', 'liability'], ['2310', 'PAYE', 'liability'], ['2320', 'Pension', 'liability'], ['2210', 'Tax payable', 'liability'], ['5100', 'Rent', 'expense'], ['3000', 'Equity', 'equity']]) await rec('accounts', id, { id, name: nm, type: t, active: true });
+const D = new Date().toISOString().slice(0, 10);
+const jlines = async (ref) => (await sql(`select data from records where coll='journals' and data->>'ref'=$1`, [ref])).rows.map((r) => r.data);
+
+test('currencies: only accounts staff set rates; rate history kept; newer date wins', async () => {
+  assert.equal((await call('POST', '/erp/v1/accounting/currencies', 'whs', { code: 'USD', rate: 1500 })).status, 403);
+  assert.equal((await call('POST', '/erp/v1/accounting/currencies', 'acct', { code: 'US', rate: 1500 })).status, 422);
+  assert.equal((await call('POST', '/erp/v1/accounting/currencies', 'acct', { code: 'USD', rate: 0 })).status, 422);
+  assert.equal((await call('POST', '/erp/v1/accounting/currencies', 'acct', { code: 'USD', rate: 1500, date: '2026-01-01' })).status, 200);
+  await call('POST', '/erp/v1/accounting/currencies', 'acct', { code: 'USD', rate: 1600, date: '2026-02-01' });
+  await call('POST', '/erp/v1/accounting/currencies', 'acct', { code: 'USD', rate: 999, date: '2025-12-01' });
+  const l = (await call('GET', '/erp/v1/accounting/currencies', 'acct')).body.rows; assert.equal(l[0].rate, 1600);
+  assert.equal((await call('GET', '/erp/v1/accounting/currencies/rates?code=USD', 'acct')).body.rows.length, 3);
+});
+test('foreign-currency journal converts at the rate on its date, balances to the kobo, needs a rate', async () => {
+  const mk = (o) => call('POST', '/erp/v1/accounting/fx-journals', 'acct', { branch: 'B1', currency: 'USD', date: '2026-02-15', memo: 'Dollar rent', ref: 'FXR1', lines: [{ acc: '5100', dr: 100 }, { acc: '1010', cr: 100 }], ...o });
+  const r = await mk({}); assert.equal(r.status, 201, JSON.stringify(r.body)); assert.equal(r.body.rate, 1600);
+  const j = (await jlines('FXR1'))[0]; assert.equal(j.lines[0].dr, 160000); assert.equal(j.fx.cur, 'USD');
+  const r2 = await mk({ ref: 'FXR2', date: '2026-01-10', lines: [{ acc: '5100', dr: 33.33 }, { acc: '1010', cr: 11.11 }, { acc: '1000', cr: 22.22 }] }); assert.equal(r2.status, 201, JSON.stringify(r2.body));
+  const k = (await jlines('FXR2'))[0].lines; assert.equal(Math.round((k.reduce((a, l) => a + l.dr, 0) - k.reduce((a, l) => a + l.cr, 0)) * 100), 0);
+  assert.equal((await mk({ date: '2025-01-01' })).body.code, 'ACC_NO_RATE');
+  assert.equal((await mk({ currency: 'EUR' })).body.code, 'ACC_NO_CURRENCY');
+  assert.equal((await mk({ lines: [{ acc: '5100', dr: 100 }, { acc: '1010', cr: 99 }] })).body.code, 'ACC_UNBALANCED');
+});
+test('analytic accounts: must exist to be used; report splits income and cost', async () => {
+  assert.equal((await call('POST', '/erp/v1/accounting/analytics', 'whs', { code: 'PRJ1', name: 'Project one' })).status, 403);
+  assert.equal((await call('POST', '/erp/v1/accounting/analytics', 'acct', { code: 'PRJ1', name: 'Project one' })).status, 200);
+  const post = (an, o = {}) => call('POST', '/erp/v1/accounting/journals', 'acct', { branch: 'B1', date: D, memo: 'Analytic test', ref: 'AN-T', lines: [{ acc: '5100', dr: 40, an }, { acc: '1010', cr: 40 }], ...o });
+  assert.equal((await post('NOPE')).body.code, 'ACC_NO_ANALYTIC');
+  assert.equal((await post('PRJ1')).status, 201);
+  assert.equal((await call('POST', '/erp/v1/accounting/journals', 'acct', { branch: 'B1', date: D, memo: 'Income', lines: [{ acc: '1010', dr: 100 }, { acc: '4000', cr: 100, an: 'PRJ1' }] })).status, 201);
+  const rep = (await call('GET', '/erp/v1/accounting/analytics/report?branch=B1', 'acct')).body; const x = rep.rows.find((y) => y.an === 'PRJ1'); assert.equal(x.income, 100); assert.equal(x.expense, 40); assert.equal(x.result, 60); assert.equal(x.name, 'Project one');
+  await call('POST', '/erp/v1/accounting/analytics', 'acct', { code: 'PRJ1', name: 'Project one', active: false }); assert.equal((await post('PRJ1')).body.code, 'ACC_ANALYTIC_OFF');
+});
+test('tax return: figures come from the ledger, filing freezes them, overlap and repeat refused, settlement posts balanced', async () => {
+  const j = (lines) => call('POST', '/erp/v1/accounting/journals', 'acct', { branch: 'B1', date: '2026-03-10', memo: 'Tax test entry', lines });
+  await j([{ acc: '1010', dr: 1100 }, { acc: '4000', cr: 1000 }, { acc: '2200', cr: 100 }]);
+  await j([{ acc: '5100', dr: 400 }, { acc: '1300', dr: 40 }, { acc: '1010', cr: 440 }]);
+  await j([{ acc: '6020', dr: 500 }, { acc: '2310', cr: 50 }, { acc: '2320', cr: 30 }, { acc: '1010', cr: 420 }]);
+  const rep = (await call('GET', '/erp/v1/accounting/reports/tax?branch=B1&from=2026-03-01&to=2026-03-31', 'acct')).body;
+  assert.equal(rep.outputTax, 100); assert.equal(rep.inputTax, 40); assert.equal(rep.vatPayable, 60); assert.equal(rep.withheld, 80);
+  assert.equal((await call('GET', '/erp/v1/accounting/reports/tax?branch=B1&from=2026-03-01&to=2026-03-31', 'whs')).status, 403);
+  assert.equal((await call('POST', '/erp/v1/accounting/tax-returns', 'mgr', { branch: 'B1', from: '2026-03-01', to: '2026-03-31' })).status, 403);
+  const f = await call('POST', '/erp/v1/accounting/tax-returns', 'acct', { branch: 'B1', from: '2026-03-01', to: '2026-03-31', settle: true, payAccount: '2210' }); assert.equal(f.status, 201, JSON.stringify(f.body));
+  assert.equal(f.body.return.vatPayable, 60); assert.ok(f.body.return.settleNo);
+  const s = (await sql(`select data from records where coll='journals' and data->>'taxSettlement'='true'`)).rows[0].data; const dd = s.lines.reduce((a, l) => a + l.dr, 0), cc = s.lines.reduce((a, l) => a + l.cr, 0); assert.equal(dd, cc); assert.equal(dd, 100);
+  assert.equal((await call('POST', '/erp/v1/accounting/tax-returns', 'acct', { branch: 'B1', from: '2026-03-01', to: '2026-03-31' })).body.code, 'ACC_TAX_FILED');
+  assert.equal((await call('POST', '/erp/v1/accounting/tax-returns', 'acct', { branch: 'B1', from: '2026-03-15', to: '2026-04-15' })).body.code, 'ACC_TAX_OVERLAP');
+  assert.equal((await call('GET', '/erp/v1/accounting/tax-returns', 'acct')).body.rows.length, 1);
+  const bad = await call('POST', '/erp/v1/accounting/tax-returns', 'acct', { branch: 'B1', from: '2026-05-01', to: '2026-05-31', settle: true }); assert.equal(bad.status, 422);
+});
+test('journal import: dry run saves nothing, errors save nothing, commit posts once, repeat is skipped', async () => {
+  const rows = [{ group: 'A1', date: '2025-06-30', ref: 'OLD-1', memo: 'Opening stock', acc: '1200', dr: 500 }, { group: 'A1', date: '2025-06-30', ref: 'OLD-1', acc: '3000', cr: 500 }, { group: 'A2', date: '2025-07-01', ref: 'OLD-2', memo: 'Rent', acc: '5100', dr: 70 }, { group: 'A2', date: '2025-07-01', ref: 'OLD-2', acc: '1000', cr: 70 }];
+  const imp = (o, who = 'acct') => call('POST', '/erp/v1/accounting/journals/import', who, { branch: 'B1', source: 'Old app 2025', rows, ...o });
+  assert.equal((await imp({}, 'mgr')).status, 403);
+  const dry = (await imp({})).body; assert.equal(dry.dryRun, true); assert.equal(dry.ok, 2); assert.equal((await sql(`select count(*)::int n from records where coll='journals' and data->>'imported'='true'`)).rows[0].n, 0);
+  const bad = (await imp({ commit: true, rows: [...rows, { group: 'A3', date: '2025-07-02', acc: '9999', dr: 5 }, { group: 'A3', date: '2025-07-02', acc: '1000', cr: 5 }] })).body; assert.equal(bad.committed, false); assert.equal(bad.errors, 1); assert.equal((await sql(`select count(*)::int n from records where coll='journals' and data->>'imported'='true'`)).rows[0].n, 0);
+  const unb = (await imp({ rows: [{ group: 'U', date: '2025-07-02', acc: '1000', dr: 5 }, { group: 'U', date: '2025-07-02', acc: '5100', cr: 4 }] })).body; assert.equal(unb.errors, 1);
+  const ok = (await imp({ commit: true })).body; assert.equal(ok.committed, true); assert.equal(ok.ok, 2);
+  assert.equal((await sql(`select count(*)::int n from records where coll='journals' and data->>'imported'='true'`)).rows[0].n, 2);
+  const again = (await imp({ commit: true })).body; assert.equal(again.skipped, 2); assert.equal(again.ok, 0); assert.equal((await sql(`select count(*)::int n from records where coll='journals' and data->>'imported'='true'`)).rows[0].n, 2);
+  assert.equal((await imp({ source: 'x' })).status, 422);
+});

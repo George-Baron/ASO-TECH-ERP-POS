@@ -19,6 +19,10 @@ export function makeLedger(pool, audit) {
       const a = (await q(`select 1 from records where coll = 'accounts' and id = $1 and company_id = $2`, [acc, user.company], db)).rows[0];
       if (!a) throw E('ACC_NO_ACCOUNT', `Account ${acc} does not exist in the chart of accounts`, 422);
     }
+    for (const an of new Set(lines.filter((l) => l.an).map((l) => l.an))) {
+      const a = (await q(`select data->>'active' as active from records where coll = 'analytics' and id = $1 and company_id = $2`, ['AN-' + an, user.company], db)).rows[0];
+      if (!a) throw E('ACC_NO_ANALYTIC', `Analytic account ${an} does not exist`, 422); if (a.active === 'false') throw E('ACC_ANALYTIC_OFF', `Analytic account ${an} is switched off`, 422);
+    }
     const per = (await q(`select data->>'name' as name from records where coll = 'periods' and company_id = $1 and data->>'status' = 'closed' and $2 between data->>'start' and data->>'end' limit 1`, [user.company, date], db)).rows[0];
     if (per) throw E('ACC_PERIOD_CLOSED', `Period "${per.name}" is closed. Post in an open period or reopen it.`, 409);
     const b = (await q(`select data from records where coll = 'branches' and id = $1`, [j.branch], db)).rows[0];

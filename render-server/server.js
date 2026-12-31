@@ -228,6 +228,12 @@ export async function tick() {
     if (await due('reports-nightly', 6 * 3600000)) {
       try { out.reports = await reportEngine.nightly(); await mark('reports-nightly', 'ok', JSON.stringify(out.reports)); } catch (e) { out.reports = { error: e.message }; await mark('reports-nightly', 'error', e.message); }
     }
+    if (await due('scheduled-reports', 15 * 60000)) {
+      try { out.scheduledReports = await erpCore.reports.reportRunDue(); await mark('scheduled-reports', 'ok', JSON.stringify(out.scheduledReports)); } catch (e) { out.scheduledReports = { error: e.message }; await mark('scheduled-reports', 'error', e.message); }
+    }
+    if (await due('ai-rules', 30 * 60000)) {
+      try { out.aiRules = await erpCore.ai.ruleRunDue(); await mark('ai-rules', 'ok', JSON.stringify(out.aiRules)); } catch (e) { out.aiRules = { error: e.message }; await mark('ai-rules', 'error', e.message); }
+    }
     if (await due('outbox', 60000)) {
       try { out.outbox = await erpCore.notify.flush(); await mark('outbox', 'ok', JSON.stringify(out.outbox)); } catch (e) { out.outbox = { error: e.message }; await mark('outbox', 'error', e.message); }
     }

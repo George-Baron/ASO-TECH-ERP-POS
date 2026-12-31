@@ -102,8 +102,13 @@ export function makeLogistics(pool, audit, sales) {
     if (!['delivered', 'failed'].includes(result)) throw E('LOG_BAD_RESULT', 'Result must be delivered or failed', 422);
     need(user, result === 'delivered' ? DELIVER : PLAN, result === 'delivered' ? 'confirm deliveries (that posts the invoice)' : 'record failed stops');
     const reason = text(b.reason, 200); if (result === 'failed' && !reason) throw E('LOG_REASON', 'Say why the delivery failed', 422);
+    let gps = null; if (b.lat != null && b.lat !== '' || b.lng != null && b.lng !== '') { const la = num(b.lat), lo = num(b.lng); if (!(la >= -90 && la <= 90 && lo >= -180 && lo <= 180)) throw E('LOG_BAD_GPS', 'The location is not a valid latitude and longitude', 422); gps = { lat: Math.round(la * 1e6) / 1e6, lng: Math.round(lo * 1e6) / 1e6 }; }
     const t0 = await getT(pool, user, id); if (t0.status !== 'out') throw E('LOG_TRIP_STATE', `Trip ${t0.no} is ${t0.status}; dispatch it first`, 409);
     const s0 = t0.stops.find((s) => s.seq === seq); if (!s0) throw E('LOG_NO_STOP', 'No such stop', 404); if (s0.status !== 'pending') throw E('LOG_STOP_DONE', `Stop ${seq} is already ${s0.status}`, 409);
+    let proof = ''; if (b.proofDoc) {
+      proof = text(b.proofDoc, 60); const d = (await q(`select 1 from erp_document where id::text = $1 and company_id = $2 and deleted_at is null and module = 'logistics' and record_id = $3`, [proof, user.company, `${id}:${seq}`])).rows[0];
+      if (!d) throw E('LOG_NO_PROOF', 'That photo was not found. Attach it to this stop first (module logistics, record ' + id + ':' + seq + ').', 422);
+    }
     let inv = '';
     if (result === 'delivered') {
       try { const r = await sales.orderDeliver(ctx, s0.doId, {}); inv = (r && (r.invoice && r.invoice.no || r.order && r.order.invoiceNo)) || ''; }
@@ -111,8 +116,18 @@ export function makeLogistics(pool, audit, sales) {
     }
     return tx(async (db) => {
       const t = await getT(db, user, id, true), s = t.stops.find((x) => x.seq === seq); if (s.status !== 'pending') throw E('LOG_STOP_DONE', `Stop ${seq} is already ${s.status}`, 409);
-      s.status = result; s.at = Date.now(); s.by = user.name || user.id; if (result === 'failed') s.reason = reason; else { s.receivedBy = text(b.receivedBy, 80); s.invoiceNo = inv; }
+      s.status = result; s.at = Date.now(); s.by = user.name || user.id; if (gps) s.gps = gps; if (proof) s.proofDoc = proof; if (result === 'failed') s.reason = reason; else { s.receivedBy = text(b.receivedBy, 80); s.invoiceNo = inv; }
       const n = { ...t, u: Date.now() }; await upd(db, 'trips', n); await audit(ctx, { module: 'logistics', entity: 'trip', record: id, action: 'stop_' + result, after: { stop: seq, doNo: s.doNo }, branch: t.branchId }, db); return { trip: n };
+    });
+  }
+  // route planning: put the stops of a planned trip in the order the driver will visit them
+  async function tripSequence(ctx, id, b) {
+    const user = ctx.user; need(user, PLAN, 'change the stop order'); const order = Array.isArray(b.order) ? b.order.map((x) => text(x, 60)) : [];
+    return tx(async (db) => {
+      const t = await getT(db, user, id, true); if (t.status !== 'planned') throw E('LOG_TRIP_STATE', `Trip ${t.no} is ${t.status}; the order can only change before it leaves`, 409);
+      if (order.length !== t.stops.length || new Set(order).size !== order.length || !t.stops.every((s) => order.includes(s.doId))) throw E('LOG_BAD_ORDER', 'List every stop of the trip exactly once', 422);
+      const n = { ...t, stops: order.map((d, i) => ({ ...t.stops.find((s) => s.doId === d), seq: i + 1 })), u: Date.now() }; await upd(db, 'trips', n);
+      await audit(ctx, { module: 'logistics', entity: 'trip', record: id, action: 'sequence', after: { order }, branch: t.branchId }, db); return { trip: n };
     });
   }
   async function tripComplete(ctx, id, b) {
@@ -171,5 +186,5 @@ export function makeLogistics(pool, audit, sales) {
     return { trips: trips.length, planned: trips.filter((t) => t.status === 'planned').length, out: trips.filter((t) => t.status === 'out').length, completed: done.length, cancelled: trips.filter((t) => t.status === 'cancelled').length, stops, delivered: ok, failedStops: stops - ok, successPct: stops ? Math.round((100 * ok) / stops) : null, km, fuelLitres: litres, fuelCost: cost, costPerKm: km > 0 ? r2(cost / km) : null, byVehicle: Object.values(by) };
   }
   const w = (f) => async (...a) => { try { return await f(...a); } catch (e) { throw e instanceof WmsError ? e : fromDb(e); } };
-  return { vehicleSave: w(vehicleSave), vehicleList: w(vehicleList), tripPlan: w(tripPlan), tripDispatch: w(tripDispatch), stopResult: w(stopResult), tripComplete: w(tripComplete), tripCancel: w(tripCancel), tripList: w(tripList), tripGet: w(tripGet), readyOrders: w(readyOrders), fuelAdd: w(fuelAdd), fuelList: w(fuelList), report: w(report) };
+  return { vehicleSave: w(vehicleSave), vehicleList: w(vehicleList), tripPlan: w(tripPlan), tripDispatch: w(tripDispatch), tripSequence: w(tripSequence), stopResult: w(stopResult), tripComplete: w(tripComplete), tripCancel: w(tripCancel), tripList: w(tripList), tripGet: w(tripGet), readyOrders: w(readyOrders), fuelAdd: w(fuelAdd), fuelList: w(fuelList), report: w(report) };
 }

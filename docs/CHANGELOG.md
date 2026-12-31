@@ -1,3 +1,24 @@
+## Foundation: second sign-in step enforced on the server
+- With `REQUIRE_MFA=1`, all four gateways refuse a person with a verified authenticator unless the token carries `aal2`. Off by default. Tested on the test database with a stand-in factors table only.
+
+## Reporting and AI extras
+- Reports: one list of reports with a chart and CSV download, saved reports, and daily, weekly or monthly emailed schedules (through the message queue; run with the saver's own permissions).
+- AI: a read-only assistant (the model sees only figures the asker may see, has no tools, 30 questions a day each) and an automation rule builder whose rules can only create tasks for people. The assistant needs an AI key on the server; not tried against the real service.
+
+## Projects, helpdesk and logistics extras
+- Projects: timeline (Gantt) view of tasks by start and due date, with late tasks in red.
+- Helpdesk: email the customer from a ticket; the message goes through the queue and is noted on the ticket.
+- Logistics: delivery confirmation can carry the phone location and a photo (stored as a document); stop order can be changed on a planned trip. Maps use the saved coordinates; no automatic route optimisation yet.
+
+## CRM extras: follow-up tasks, import and export
+- Follow-up tasks about a lead or a customer with due dates, overdue flag, done / move / cancel / reopen. Owner or manager only; sales staff see their own.
+- Lead import (check first, saved only when asked, duplicates skipped) and CSV downloads of leads and customers.
+
+## HR extras: leave balances, payslips, recruitment on the server
+- Leave balances by year (annual and sick limits from settings, proration in the first year, carry-over cap) checked when leave is approved; an administrator can approve over the balance and it is audited.
+- Payslips: print page and email through the message queue for posted or paid payrolls. Staff without an email address are skipped and listed.
+- Recruitment: jobs, applicants, stages and hiring (creates the employee through the HR service, closes a filled job) now run on the server. Tested on the test database only. Print pages are HTML, not PDF attachments.
+
 ## Server migration: audit and foundation slice 1
 - `docs/ASO_PRE_MIGRATION_BASELINE.md`, `docs/ASO_SERVER_MIGRATION_REGISTER.md` (audit).
 - Migration 014: `erp_company`, `profiles.company_id`, append-only `erp_audit`, `erp_idempotency`, `erp_sequence` and `erp_next_number`.
@@ -451,3 +472,24 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Till: held back while waiting (`gwHold`), uploaded after sales (`gwUploadReturns`), prices and tax from the server (`gwCatalogue`, Refresh prices button).
 - Migration 023 (`pos_lock`, with down file): optional lock key `posgw` in Cut-over. Schema is now 23.
 - Tests: `pos_returns.test.mjs` (6), `cutover_lock.test.mjs` (+1), extended `tests/pos_gateway_page_test.py`.
+
+## Accounting leftovers: foreign currency, analytic accounts, tax returns, journal import
+- `render-server/erp/accounting3.js`, routes under `/erp/v1/accounting`: `currencies`, `currencies/rates`, `fx-journals`, `analytics`, `analytics/report`, `reports/tax`, `tax-returns`, `journals/import`.
+- Foreign-currency entries convert at the saved rate on the entry date; a rounding difference up to 0.05 goes on the largest line of the lighter side. The ledger now refuses an analytic code that does not exist or is switched off.
+- Tax return: VAT from 2200 and 1300, withholding from 2310 and 2320, frozen copy on filing, optional settlement entry, no overlapping periods.
+- Journal import: grouped, all-or-nothing, dry run by default, safe to repeat (skips entries already imported).
+- Screen: Accounting, "Currency, tax & import" (`js/00-ledger-extras-server.js`). Tests: `accounting_extras.test.mjs` (5), `tests/accounting_extras_page_test.py`.
+
+## Sales and procurement: email and print documents
+- `render-server/erp/docmail.js`: `POST /erp/v1/sales/quotes/:id/email`, `GET .../print`, `POST /erp/v1/procurement/pos/:id/email`, `GET .../print`. Text and totals come from the saved record. A quotation can be emailed once sent or accepted; a purchase order once confirmed. Email goes through the message queue, so it leaves only when the administrator has set up an email service. Print returns a page the browser prints or saves as PDF (no attachment is sent).
+- Screens: Email and Print / PDF buttons on quotations and on the purchase order window. Tests: `docmail.test.mjs` (3), extended `tests/sales_page_test.py`.
+
+## Procurement: vendor claims, price import, CSV export
+- `render-server/erp/claims.js`: `/erp/v1/procurement/claims` (raise, send by email, settle as credit or refund, close, export). Damaged claims are limited to what was received, short claims to what is missing, both worked out from the order cost. Settling posts dr 2100 (credit) or cash/bank (refund) and cr 5200 (price claims) or 5100 (damaged, short, other); accounts staff only.
+- `render-server/erp/procio.js`: `/procurement/prices/import` (check first, all or nothing, matches product by id, SKU or barcode and supplier by id or name), `/procurement/prices/export`, `/procurement/pos/export`.
+- Screens: Purchases, "Vendor claims" (`js/00-procurement-claims-server.js`) with an "Import & export" tab. Tests: `claims.test.mjs` (4), `tests/procurement_extras_page_test.py`.
+
+## Manufacturing screens and subcontracting
+- Manufacturing: routing editor (new routing, operations as one line per step, submit, approve, reject, new draft), planning lines for master schedules (edit, submit, approve, reject) and a quality plan form. All use the existing manufacturing server checks; no new database changes.
+- Subcontracting (`render-server/erp/subcon.js`, `/erp/v1/procurement/subcontracts`): draft, send components out of stock, receive finished goods (partial allowed) at component cost plus fee, fee booked dr 1200 cr 2100, close returns unused components in proportion, cancel a draft. Screen: Purchases, Claims, subcontracting & import, Subcontracting.
+- Tests: `subcon.test.mjs` (3); extended `tests/warehouse_mfg_page_test.py` and `tests/procurement_extras_page_test.py`.

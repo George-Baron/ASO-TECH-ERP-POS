@@ -1,13 +1,13 @@
 // Wires the WMS API. server.js calls mountWms(pool, env, readBody) once.
 import { makeRepo } from './repository.js';
-import { makeAuth } from './auth.js';
+import { makeAuth, mfaGate } from './auth.js';
 import { makeServices } from './services.js';
 import { makeRouter } from './router.js';
 import { makeGapsRepo } from './gaps_repository.js';
 import { makeGapsServices } from './gaps_services.js';
 export function mountWms({ pool, env, readBody, verify, fetchImpl }) {
   const repo = { ...makeRepo(pool), ...makeGapsRepo(pool) };
-  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo, verify, fetchImpl, module: 'wms' });
+  const authenticate = makeAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, repo, verify, fetchImpl, module: 'wms', mfa: mfaGate(pool, env.REQUIRE_MFA === '1') });
   return makeRouter({ authenticate, services: { ...makeServices(repo), ...makeGapsServices(repo) }, readBody });
 }
 

@@ -1,7 +1,7 @@
 /* Accounting: trial balance, journal entries and reversals, chart of accounts, periods and payments, all checked on the server.
    Posted entries are never edited: a mistake is corrected with a reversal. */
 let ASV={tab:'tb',data:{},err:'',busy:false,from:'',to:'',q:''};
-const ASV_TABS=[['tb','Trial balance'],['rp','Reports'],['je','Journal'],['ch','Chart of accounts'],['pd','Periods'],['fa','Fixed assets'],['bk','Bank'],['py','Payments']];
+const ASV_TABS=[['tb','Trial balance'],['rp','Reports'],['je','Journal'],['ch','Chart of accounts'],['pd','Periods'],['fa','Fixed assets'],['bk','Bank'],['py','Payments'],['ex','Currency, tax & import']];
 const asvN=v=>v==null?'':(typeof v==='number'?(+v.toFixed(2)).toLocaleString():esc(String(v)));
 function asvTable(rows,cols){if(!rows||!rows.length)return '<p class="mu">Nothing to show.</p>';return `<div class="tw pn"><table><tr>${cols.map(c=>`<th>${esc(c[1])}</th>`).join('')}</tr>${rows.map(r=>`<tr>${cols.map(c=>`<td>${c[2]?c[2](r):asvN(r[c[0]])}</td>`).join('')}</tr>`).join('')}</table></div>`}
 async function asvLoad(tab){
@@ -21,9 +21,10 @@ async function asvLoad(tab){
 }
 function asvPaint(){const b=document.getElementById('asv_body');if(b)b.innerHTML=asvBody();const t=document.getElementById('asv_tabs');if(t)t.innerHTML=asvTabs()}
 function asvTabs(){return ASV_TABS.map(t=>`<button class="${ASV.tab===t[0]?'':'b2'}" onclick="asvTab('${t[0]}')">${t[1]}</button>`).join('')}
-function asvTab(t){ASV.tab=t;asvPaint();if(t!=='py')asvLoad(t)}
+function asvTab(t){ASV.tab=t;asvPaint();if(t!=='py'&&t!=='ex')asvLoad(t)}
 const asvRange=()=>`<div class="tb"><label>From <input type="date" value="${ASV.from}" onchange="ASV.from=this.value;asvLoad(ASV.tab)"></label><label>To <input type="date" value="${ASV.to}" onchange="ASV.to=this.value;asvLoad(ASV.tab)"></label></div>`;
 function asvBody(){
+ if(ASV.tab==='ex')return window.acxPage?window.acxPage():'';
  const err=ASV.err?`<p class="mu" role="alert" style="color:var(--red,#b42318)">${esc(ASV.err)}</p>`:'',D=ASV.data,busy=ASV.busy?'<p class="mu">Loading…</p>':'';
  if(ASV.tab==='tb'){const a=D.tb;return err+busy+asvRange()+(a?`<p><b>${a.balanced?'Debits equal credits.':'Debits and credits differ: needs attention.'}</b> Total ${asvN(a.total_dr)}</p>`+asvTable(a.rows,[['acc','Account'],['name','Name',r=>esc(r.name)],['dr','Debit'],['cr','Credit'],['balance','Balance']]):'')}
  if(ASV.tab==='rp'){const r=D.rp;if(!r)return err+busy+asvRange();const sec=(t,rows,tot)=>`<div class="pn"><h3>${t}</h3>${asvTable(rows,[['acc','Account'],['name','Name',x=>esc(x.name)],['amount','Amount']])}<p><b>Total ${asvN(tot)}</b></p></div>`;return err+busy+asvRange()+`<h3>Profit and loss</h3>`+sec('Income',r.pl.income,r.pl.total_income)+sec('Expenses',r.pl.expenses,r.pl.total_expenses)+`<p><b>Net profit ${asvN(r.pl.net_profit)}</b></p><h3>Balance sheet as of ${esc(r.bs.asof)}</h3><p><b>${r.bs.balanced?'The balance sheet balances.':'The balance sheet does not balance: needs attention.'}</b></p>`+sec('Assets',r.bs.assets,r.bs.total_assets)+sec('Liabilities',r.bs.liabilities,r.bs.total_liabilities)+sec('Equity',r.bs.equity,r.bs.total_equity)+`<p class="mu">Equity includes current earnings of ${asvN(r.bs.current_earnings)}.</p>`}

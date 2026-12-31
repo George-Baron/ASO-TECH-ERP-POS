@@ -23,10 +23,10 @@ Status key: S = server authoritative today, B = browser authoritative (JSON in `
 | 4 | Accounting | B | journals, accounts, periods, fxrates, bstmt, fassets, budgets, payments, analytics | 01, 03, 10 | read-only summaries in `gr_*` | accounting_reports, analytic_accounts | XL | 0 |
 | 5 | Sales management | B | invoices, quotes, dos, returns, partners (customers), prules, coupons | 02, 06, 08, 09 | none | price_rules, coupons_giftcards, refund_giftcard, variants | XL | 0, 1, 4 |
 | 6 | POS | B (kept) | sales, holds, csess, cashmoves, vouchers, points | 02, 11 | `/erp/v1/pos` upload gateway (built, default OFF; till refunds, loyalty points and the server catalogue now go through it; optional record lock in migration 023, not yet tried on live Supabase) | history_window, sync_safety, load | L (sync gateway only) | 0, 1, 4, 5 |
-| 7 | CRM | S (built) | leads, comms, points | 05 | `/erp/v1/crm` (leads, pipeline, customers, contacts) | (covered inside other tests) | M | 0 |
+| 7 | CRM | S (built, incl. tasks, import and export) | leads, comms, points | 05 | `/erp/v1/crm` (leads, pipeline, customers, contacts) | (covered inside other tests) | M | 0 |
 | 8 | Manufacturing | S (new) + B (old) | boms, mos | 05 | about 92 routes, 38 tables | mfg_page, shopfloor_page, mfg server suites | M (retire browser copy) | 0, 1 |
 | 9 | Quality | S (inside mfg) + B | qcs, ncrs | 05 | `mfg_qc_plan`, `mfg_inspection`, `mfg_ncr`, `mfg_capa` | mfg suites | M | 8 |
-| 10 | HR | S (built; recruitment still browser) | employees, attend, leaves, applicants, jobs | 05, 10 | `/erp/v1/hr` (employees, attendance, leave, payroll) | helpdesk_recruitment, recruit_links | L | 0 |
+| 10 | HR | S (built, incl. leave balances, payslips, recruitment) | employees, attend, leaves, applicants, jobs | 05, 10 | `/erp/v1/hr` (employees, attendance, leave, payroll) | helpdesk_recruitment, recruit_links | L | 0 |
 | 11 | Payroll | B | payruns, ptime | 05 | none | (none dedicated) | L | 10, 4 |
 | 12 | Projects | S (built) | projects, tasks, ptime, pcosts | 06 | `/erp/v1/projects` | (none dedicated) | M | 0 |
 | 13 | Helpdesk | S (built) | tickets | 09 | `/erp/v1/helpdesk` | helpdesk_recruitment | M | 0 |
@@ -63,3 +63,8 @@ For each module the migration will add: existing business logic summary, preserv
 - Module 4 (Accounting): slice 1 built (chart, journals, reversals, periods, payments, trial balance, statements). Remaining: bank reconciliation, FX, fixed assets, budgets, analytic accounts, tax, year-end, P&L and balance sheet on the server, old-journal history import, screen cutover.
 - Module 4 (Accounting): slice 2 built (P&L, balance sheet, year-end, budgets, fixed assets, bank reconciliation). Remaining: FX, analytic accounts, tax returns, old-journal history import, screen cutover.
 - Module 5 (Sales): slices 1-2 built (quotations, delivery orders, delivery with invoice and journals, price rules, statements, report, customer returns and credit notes, coupons and gift cards, recurring invoices, online-store orders, printable quotations). Remaining: till refunds (with the POS gateway), email of quotations (needs a provider), old-screen cutover.
+
+- Accounting leftovers built (local tests only): foreign currency, analytic accounts on the server, tax and withholding return, old-journal import. Not covered: automatic revaluation of foreign balances, statutory tax-form layouts, withholding on supplier payments.
+- Procurement leftovers built (local tests only): vendor claims, vendor price import, CSV export, email and print of purchase orders. Not covered: PDF attachments (print view only), supplier portal replies.
+- Sales leftover built: email and print of quotations.
+- Warehouse and Manufacturing leftovers built (local tests only): routing editor, planning lines, quality plan form, subcontracting. Not yet built: scan flows for warehouse tasks on phones.

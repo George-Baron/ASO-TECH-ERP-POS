@@ -1,7 +1,7 @@
 /* Purchases: purchase orders, vendor bills with 3-way match, vendor prices and purchase requests.
    Totals, numbers, approval and matching are decided on the server. This page sends requests and shows the answers. */
 let PSV={tab:'po',data:{},err:'',busy:false,filter:''};
-const PSV_TABS=[['po','Purchase orders'],['bill','Vendor bills'],['ret','Returns to vendor'],['vp','Vendor prices'],['rq','Requests']];
+const PSV_TABS=[['po','Purchase orders'],['bill','Vendor bills'],['ret','Returns to vendor'],['vp','Vendor prices'],['rq','Requests'],['cl','Claims, subcontracting & import']];
 const PSV_ST={draft:'Draft',awaiting:'Needs approval',confirmed:'Confirmed',partial:'Partly received',received:'Received',cancelled:'Cancelled'};
 const psvN=v=>v==null?'':(typeof v==='number'?(+v.toFixed(2)).toLocaleString():esc(String(v)));
 const psvV=id=>{try{const p=S.partners.find(x=>x.id===id);return p?p.name:id}catch(e){return id}};
@@ -22,8 +22,9 @@ async function psvLoad(tab){
 }
 function psvPaint(){const b=document.getElementById('psv_body');if(b)b.innerHTML=psvBody();const t=document.getElementById('psv_tabs');if(t)t.innerHTML=psvTabs()}
 function psvTabs(){return PSV_TABS.map(t=>`<button class="${PSV.tab===t[0]?'':'b2'}" onclick="psvTab('${t[0]}')">${t[1]}</button>`).join('')}
-function psvTab(t){PSV.tab=t;psvPaint();psvLoad(t)}
+function psvTab(t){PSV.tab=t;psvPaint();if(t!=='cl')psvLoad(t)}
 function psvBody(){
+ if(PSV.tab==='cl')return window.pclPage?window.pclPage():'';
  const err=PSV.err?`<p class="mu" role="alert" style="color:var(--red,#b42318)">${esc(PSV.err)}</p>`:'',D=PSV.data,busy=PSV.busy?'<p class="mu">Loading…</p>':'';
  if(PSV.tab==='po'){const a=D.po;return err+busy+`<div class="tb"><button onclick="psvNew()">New purchase order</button><select onchange="PSV.filter=this.value;psvLoad('po')"><option value="">All statuses</option>${Object.keys(PSV_ST).map(k=>`<option value="${k}"${PSV.filter===k?' selected':''}>${PSV_ST[k]}</option>`).join('')}</select></div>`+(a?psvTable(a.rows,[['no','Order'],['date','Date'],['vendorId','Vendor',r=>esc(psvV(r.vendorId))],['lines','Lines'],['total','Total'],['status','Status',r=>esc(PSV_ST[r.status]||r.status)],['id','',r=>`<button class="b2" onclick="psvOpen('${esc(r.id)}')">Open</button>`]]):'')}
  if(PSV.tab==='bill'){const a=D.bill;return err+busy+(a?psvTable(a.rows,[['no','Bill'],['date','Date'],['vendorId','Vendor',r=>esc(psvV(r.vendorId))],['vref','Vendor invoice'],['total','Total'],['variance','Price variance'],['match','Match']]):'')}
@@ -44,7 +45,7 @@ async function psvOpen(id){
  try{const g=await API.get('/procurement/pos/'+id),o=g.order,ed=['draft'].includes(o.status);
   modal(`<h3>${esc(o.no)} <small class="mu">${esc(PSV_ST[o.status]||o.status)}</small></h3><p class="mu">Vendor ${esc(psvV(o.vendorId))} · total <b>${psvN(o.total)}</b> · received value ${psvN(o.received_value)}</p>
   <div class="tw pn"><table><tr><th>Product</th><th>Ordered</th><th>Unit cost</th><th>Disc %</th><th>Received</th><th>Billed</th></tr>${o.lines.map(l=>`<tr><td>${esc(psvP(l.p))}</td><td>${psvN(l.q)}</td><td>${psvN(l.c)}</td><td>${l.d||0}</td><td>${psvN(l.rec||0)}</td><td>${psvN(l.billed||0)}</td></tr>`).join('')}</table></div>
-  <div class="tb">${o.status==='draft'?`<button onclick="psvAct('${esc(id)}','submit')">Confirm order</button>`:''}${o.status==='awaiting'?`<button onclick="psvAct('${esc(id)}','settle')">Check approval</button>`:''}${['confirmed','partial','received'].includes(o.status)&&o.lines.some(l=>(l.rec||0)>(l.billed||0))?`<button onclick="psvBill('${esc(id)}')">Enter vendor bill</button>`:''}${o.lines.some(l=>(l.rec||0)>0)&&o.status!=='cancelled'?`<button class="b2" onclick="psvRet('${esc(id)}')">Return to vendor</button>`:''}${o.status==='partial'?`<button class="b2" onclick="psvAct('${esc(id)}','close')">Close short</button>`:''}${['draft','awaiting','confirmed'].includes(o.status)?`<button class="b2" onclick="psvAct('${esc(id)}','cancel')">Cancel order</button>`:''}<button class="b2" onclick="closeM()">Close window</button></div>`)
+  <div class="tb">${o.status==='draft'?`<button onclick="psvAct('${esc(id)}','submit')">Confirm order</button>`:''}${o.status==='awaiting'?`<button onclick="psvAct('${esc(id)}','settle')">Check approval</button>`:''}${['confirmed','partial','received'].includes(o.status)&&o.lines.some(l=>(l.rec||0)>(l.billed||0))?`<button onclick="psvBill('${esc(id)}')">Enter vendor bill</button>`:''}${o.lines.some(l=>(l.rec||0)>0)&&o.status!=='cancelled'?`<button class="b2" onclick="psvRet('${esc(id)}')">Return to vendor</button>`:''}${o.status==='partial'?`<button class="b2" onclick="psvAct('${esc(id)}','close')">Close short</button>`:''}${['draft','awaiting','confirmed'].includes(o.status)?`<button class="b2" onclick="psvAct('${esc(id)}','cancel')">Cancel order</button>`:''}${['confirmed','partial'].includes(o.status)?`<button class="b2" onclick="SG.docMail('/procurement/pos/'+encodeURIComponent('${esc(id)}')+'/email')">Email supplier</button>`:''}<button class="b2" onclick="SG.docPrint('/procurement/pos/'+encodeURIComponent('${esc(id)}')+'/print')">Print / PDF</button><button class="b2" onclick="closeM()">Close window</button></div>`)
  }catch(e){toast(e.message)}}
 function psvAct(id,a){
  let body={};if(a==='cancel'||a==='close'){const r=prompt(a==='cancel'?'Reason for cancelling:':'Reason for closing short:');if(r===null)return;body={reason:r}}

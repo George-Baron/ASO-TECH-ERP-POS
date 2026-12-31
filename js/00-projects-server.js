@@ -4,6 +4,10 @@
  users=()=>staffSel(['admin','manager','sales','purchasing','accounts'],['','Me / the project manager']),
  custs=()=>[['','None']].concat(typeof S!=='undefined'?S.partners.filter(x=>x.type==='customer'&&!x.del).map(x=>[x.id,x.name]):[]),
  live=r=>['planning','active','on_hold'].includes(r.status),openP=r=>['planning','active'].includes(r.status);
+ window.prjGantt=async id=>{try{const g=await API.get('/projects/'+e(id)+'/gantt',SG.opts(SG.mods.projects));
+  if(!g.rows.length){modal('<h3>Timeline</h3><p class="mu">No tasks with dates yet. Add tasks with a start and due date.</p><p><button class="btn" onclick="closeM()">Close</button></p>');return}
+  const pc=x=>(x*100/g.days).toFixed(2),bar=r=>`<div style="display:flex;align-items:center;margin:3px 0"><div style="width:30%;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.title)}">${esc(r.title)} <span class="mu">${esc(r.owner)}</span></div><div style="position:relative;flex:1;height:18px;background:#f1f1f1;border-radius:4px"><div class="gbar" title="${esc(r.start)} to ${esc(r.due)} · ${esc(r.status)}" style="position:absolute;left:${pc(r.offset)}%;width:${pc(r.span)}%;height:18px;border-radius:4px;background:${r.status==='done'?'#2e9d5b':r.late?'#d64545':'#3b6fd4'}"></div>${g.todayOffset==null?'':`<div style="position:absolute;left:${pc(g.todayOffset)}%;top:-2px;bottom:-2px;width:2px;background:#222"></div>`}</div></div>`;
+  modal(`<h3>Timeline · ${esc(g.project.no)} ${esc(g.project.name)}</h3><p class="mu">${esc(g.from)} to ${esc(g.to)} (${g.days} days). Blue: planned, green: done, red: late. The black line is today.</p>${g.rows.map(bar).join('')}<p><button class="btn" onclick="closeM()">Close</button></p>`)}catch(x){toast(x.message)}};
  window.prjOpen=async id=>{try{const r=await API.get('/projects/'+e(id),SG.opts(SG.mods.projects));const p=r.project,s=r.stats;
   const tb=(h,rows)=>`<div class="tw"><table><tr>${h.map(x=>`<th>${esc(x)}</th>`).join('')}</tr>${rows||'<tr><td class="mu" colspan="'+h.length+'">None yet.</td></tr>'}</table></div>`;
   modal(`<h3>${esc(p.no)} · ${esc(p.name)}</h3><p><span class="tag">${esc(p.status)}</span> <b>${esc(s.health)}</b> · ${esc(p.start)} to ${esc(p.due)} · manager ${esc(p.ownerName||'')}</p>
@@ -17,7 +21,7 @@
  tabs:[
  {id:'pl',label:'Projects',get:{rows:'/projects'},cols:{rows:['no','name','status','health','pct','budgetUsed','due','ownerName']},
   note:'pct = tasks done, budgetUsed = share of budget spent.',
-  row:{rows:[{label:'Open',fn:r=>prjOpen(r.id)},
+  row:{rows:[{label:'Open',fn:r=>prjOpen(r.id)},{label:'Timeline',fn:r=>prjGantt(r.id)},
    {label:'Start',when:r=>r.status==='planning',path:r=>P(r)+'/status',body:()=>({status:'active'}),ok:'Project started.'},
    {label:'Put on hold',when:r=>r.status==='active',path:r=>P(r)+'/status',body:()=>({status:'on_hold'}),ok:'On hold.'},
    {label:'Resume',when:r=>r.status==='on_hold',path:r=>P(r)+'/status',body:()=>({status:'active'}),ok:'Resumed.'},

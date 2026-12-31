@@ -158,6 +158,16 @@ export function makeProjects(pool, audit) {
     if (P.project) { a.push(P.project); w.push(`data->>'project' = $${a.length}`); } if (P.mine) { a.push(user.id); w.push(`data->>'owner' = $${a.length}`); } if (P.open) w.push(`data->>'status' in ('open','doing')`);
     return { rows: (await q(`select data from records where ${w.join(' and ')} order by data->>'due' limit 1000`, a)).rows.map((r) => r.data) };
   }
+  // timeline for the Gantt view: every task with a start and due date, positioned in days from the first start
+  async function gantt(user, id) {
+    need(user, VIEW, 'see projects'); const p = await getP(pool, user, id), rows = (await q(`select data from records where coll = 'tasks' and company_id = $1 and data->>'project' = $2 order by data->>'start', data->>'due'`, [user.company, id])).rows.map((r) => r.data).filter((t) => isDay(t.start) && isDay(t.due));
+    const names = Object.fromEntries((await q(`select id::text as id, name from profiles where company_id = $1`, [user.company])).rows.map((r) => [r.id, r.name]));
+    const today = day(), D = (d) => Math.round(Date.parse(d) / 864e5);
+    if (!rows.length) return { project: { id: p.id, no: p.no, name: p.name }, today, from: '', to: '', days: 0, todayOffset: null, rows: [] };
+    const from = rows.reduce((a, t) => (t.start < a ? t.start : a), rows[0].start), to = rows.reduce((a, t) => (t.due > a ? t.due : a), rows[0].due), base = D(from);
+    return { project: { id: p.id, no: p.no, name: p.name }, today, from, to, days: D(to) - base + 1, todayOffset: today >= from && today <= to ? D(today) - base : null,
+      rows: rows.map((t) => ({ id: t.id, no: t.no, title: t.title, owner: names[t.owner] || '', status: t.status, start: t.start, due: t.due, offset: D(t.start) - base, span: D(t.due) - D(t.start) + 1, late: !['done', 'cancelled'].includes(t.status) && t.due < today })) };
+  }
   const w = (f) => async (...a) => { try { return await f(...a); } catch (e) { throw e instanceof WmsError ? e : fromDb(e); } };
-  return { create: w(create), update: w(update), status: w(status), taskAdd: w(taskAdd), taskSet: w(taskSet), logTime: w(logTime), addCost: w(addCost), list: w(list), get: w(get), tasks: w(tasks) };
+  return { gantt: w(gantt), create: w(create), update: w(update), status: w(status), taskAdd: w(taskAdd), taskSet: w(taskSet), logTime: w(logTime), addCost: w(addCost), list: w(list), get: w(get), tasks: w(tasks) };
 }
