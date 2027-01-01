@@ -510,3 +510,4 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Tests: receipts (server, 4), procurement_receipt_page_test (browser). Not done: phone camera scan on the sheet is the same text box (scanner Enter key); tested on a local test database only.
 - Purchases: sheets (new order, order detail, bill, return, vendor price, receiving sheet, quotation comparison) now open inside the page, above the list, instead of floating over it. Small prompts (reasons, RFQ and quotation entry forms) are still dialogs. Receiving sheet and RFQ numbers fixed (no double dash).
 - Forms and reason prompts in Purchases (RFQ, quotation, cancel and close reasons, validate confirmation) also open inside the page; no browser pop-ups remain there.
+- Layout: on desktop the menu stays fixed top to bottom and only the page area scrolls.

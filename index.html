@@ -23,6 +23,8 @@ nav a.on{background:var(--ac);color:#fff;font-weight:600;box-shadow:0 4px 12px r
 .suser button{background:rgba(255,255,255,.1);color:#fff;border:0;padding:6px 9px;border-radius:7px;font-size:12px}
 .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px;flex-shrink:0}
 #wrap{flex:1;min-width:0;display:flex;flex-direction:column}
+/* desktop: the menu stays put, top to bottom; only the page beside it scrolls */
+@media screen and (min-width:861px){html,body{height:100%;overflow:hidden}#app{height:100vh;min-height:0}#wrap{height:100vh;overflow-y:auto;overflow-x:hidden}}
 header.top{background:var(--card);border-bottom:1px solid var(--ln);padding:10px 22px;display:flex;gap:12px;align-items:center;position:sticky;top:0;z-index:20}
 #menu{display:none;background:transparent;color:var(--tx);border:1px solid var(--ln);padding:6px 8px}#menu svg{width:20px;height:20px;display:block}
 .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ln);border-radius:9px;padding:6px 11px;font-weight:500;background:var(--card);white-space:nowrap}
