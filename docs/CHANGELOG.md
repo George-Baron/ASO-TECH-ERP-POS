@@ -499,3 +499,7 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Server: requisitions by barcode with reorder suggestions and import check; multi-supplier RFQs; quotations; landed-cost comparison; award into purchase orders with audit and reason for off-cheapest choices.
 - Screen: Purchases, "Requisitions, RFQs & product master". Tests: products_master, rfq, procurement_rfq_page_test.
 - Not built: QR label drawing (labels use Code 128), PDF RFQ attachments (print view only). Not tested on live services.
+
+## Warehouse scan work (phones and handheld scanners)
+- Warehouse, new tab "Scan work": pick, put away, replenish and count, one task at a time. Each bin and product is scanned (scanner Enter key or camera where the browser supports it) and resolved by the warehouse server; wrong bin or wrong product is refused with a plain message; each confirmation carries its own idempotency key.
+- Tested in a real browser against a real gateway: put-away, count and replenishment (including refusals). Picking uses the same screen code but has no browser test yet. No offline queue in this screen (the server batch endpoint exists); tested on a test database only, not on real phones.

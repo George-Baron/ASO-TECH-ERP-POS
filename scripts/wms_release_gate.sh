@@ -33,6 +33,8 @@ run "Accounting extras page (real gateway, real browser)" bash -c 'timeout 200 p
 run "Procurement extras page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/procurement_extras_page_test.py'
 run "Reports page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/reports_page_test.py'
 run "Administration and My security pages (real gateway, real browser)" bash -c 'timeout 200 python3 tests/admin_page_test.py'
+run "Requisitions, RFQs and product master page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/procurement_rfq_page_test.py'
+run "Warehouse scan work page (real gateway, real browser)" bash -c 'timeout 200 python3 tests/warehouse_scan_page_test.py'
 run "sign-in history and lock panel (real gateway, real browser)" bash -c 'timeout 200 python3 tests/identity_panel_test.py'
 run "sync safety (remembered sync, retry, 24h warning, server check, auto roll-over)" bash -c 'cd tests && timeout 200 python3 sync_safety_test.py'
 run "stock index stays correct when updated incrementally" bash -c 'cd tests && timeout 200 python3 memo_incremental_test.py'

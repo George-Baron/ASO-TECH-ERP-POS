@@ -6,6 +6,8 @@
  {id:'ov',label:'Overview',get:{status:'/ops/status',flags:'/flags'},titles:{status:'Warehouse status',flags:'Switches'},
   note:'Each switch turns a warehouse job on for this company. Only an administrator can change them.',
   row:{flags:[{label:'Turn on',when:r=>!r.enabled,path:r=>'/flags/'+e(r.module),body:()=>({enabled:true}),ok:'Switched on.',confirm:'Turn this job on? Browser screens for it will stop posting stock.'},{label:'Turn off',when:r=>r.enabled,path:r=>'/flags/'+e(r.module),body:()=>({enabled:false}),ok:'Switched off.',confirm:'Turn this job off?'}]}},
+ {id:'sc',label:'Scan work',get:{tasks:'/replen/tasks?status=open'},titles:{tasks:'Open replenishment tasks'},note:'For phones and handheld scanners: pick, put away, replenish or count one task at a time. Every bin and product is scanned and checked before anything is posted.',
+  make:[{label:'Pick',fn:()=>whScan('pick')},{label:'Put away',fn:()=>whScan('put')},{label:'Replenish',fn:()=>whScan('rep')},{label:'Count',fn:()=>whScan('cnt')}]},
  {id:'rc',label:'Receiving',get:{inbound:'/inbound/orders',waiting:'/inbound/waiting',asn:'/asn'},titles:{inbound:'Orders waiting for goods',waiting:'Received, waiting for put-away',asn:'Advance shipping notices'},
   note:'Receive goods with the scanner or the Scan page; they are counted here as soon as they are booked in.',
   row:{asn:[{label:'Arrived',when:r=>r.status!=='arrived'&&r.status!=='cancelled',path:r=>'/asn/'+e(rid(r))+'/arrive',ok:'Marked as arrived.'},{label:'Cancel',when:r=>r.status!=='cancelled'&&r.status!=='closed',path:r=>'/asn/'+e(rid(r))+'/cancel',ok:'Cancelled.',confirm:'Cancel this notice?'}]}},
