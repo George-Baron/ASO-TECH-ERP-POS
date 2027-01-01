@@ -77,4 +77,4 @@ function psvVp(){
 function psvVpSave(){const v=k=>document.getElementById(k).value;psvDo(()=>API.post('/procurement/prices',{vendorId:v('vp_v'),p:v('vp_p'),price:+v('vp_c'),minq:+v('vp_m'),from:v('vp_f'),to:v('vp_t')}),'Vendor price saved.')}
 function psvDec(id,d){const go=c=>psvDo(()=>API.post('/procurement/requests/'+id+'/decide',{decision:d,comment:c}),'Done.');if(d==='reject')return SG.form('Reject this request',[{label:'Reason for rejecting'}],v=>go(v[0]));go('')}
 function psvToPo(id){psvDo(()=>API.post('/procurement/requests/'+id+'/orders',{}),r=>'Created: '+r.orders.join(', '))}
-function psrvPage(){return `<h2>Purchases</h2><p class="mu">Orders, bills and prices are checked and numbered on the server. Orders above your approval limit go to the Inbox.</p><div class="tb" id="psv_tabs">${psvTabs()}</div><div id="psv_body">${psvBody()}</div>`}
+function psrvPage(){return `<h2 class="nx-h">Purchases</h2><p class="mu nx-h">Orders, bills and prices are checked and numbered on the server. Orders above your approval limit go to the Inbox.</p><div class="tb nx-tabs" id="psv_tabs">${psvTabs()}</div><div id="psv_body">${psvBody()}</div>`}

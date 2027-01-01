@@ -3,10 +3,10 @@ const UNI_VIEW={};
 function uniSwitch(id,v){UNI_VIEW[id]=v;render()}
 function uniMake(id,title,srvFn,oldFn,srvLbl,oldLbl){
  return function(){
-  const strip=h=>String(h).replace(/<h2>[\s\S]*?<\/h2>/,'');
+  const strip=h=>String(h).replace(/<h2[^>]*>[\s\S]*?<\/h2>/,'');
   if(typeof API==='undefined'||!API.configured())return oldFn();
   const cut=(window.ASO_CUTOVER||[]).includes(id),v=cut?'srv':(UNI_VIEW[id]||'srv');
-  return `<h2>${esc(title)}</h2><div class="tb"><button class="${v==='srv'?'':'b2'}" onclick="uniSwitch('${id}','srv')">${esc(srvLbl)}</button>${cut?'':`<button class="${v==='old'?'':'b2'}" onclick="uniSwitch('${id}','old')">${esc(oldLbl)}</button>`}</div>`+strip(v==='srv'?srvFn():oldFn())}}
+  return `<h2 class="nx-h">${esc(title)}</h2><div class="tb nx-tabs"><button class="${v==='srv'?'':'b2'}" onclick="uniSwitch('${id}','srv')">${esc(srvLbl)}</button>${cut?'':`<button class="${v==='old'?'':'b2'}" onclick="uniSwitch('${id}','old')">${esc(oldLbl)}</button>`}</div>`+strip(v==='srv'?srvFn():oldFn())}}
 {const poOld=poPage,slOld=salesPage,qtOld=quotesPage,dsOld=dosPage,whOld=wmsPage,mfOld=mfgPage,stOld=stockPage,acOld=acctPage,crOld=crmPage,hrOld=hrPage,pjOld=projPage,dkOld=deskPage;
  window.poPage=uniMake('po','Purchases',psrvPage,poOld,'Orders, bills & prices','Other purchasing tools');
  window.stockPage=uniMake('stock','Inventory',sstockPage,stOld,'Stock & reservations','Transfers, counts & other tools');

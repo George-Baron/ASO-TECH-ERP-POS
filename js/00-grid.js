@@ -9,7 +9,7 @@ SG.reg=(id,def)=>{SG.mods[id]=def;SG.st[id]={tab:def.tabs[0].id,data:{},busy:fal
 SG.page=id=>{const m=SG.mods[id],s=SG.st[id];
  if(typeof API==='undefined'||!API.configured())return `<h2>${esc(m.title)}</h2><p class="mu">This screen needs the server address in config.js.</p>`;
  if(!s.started){s.started=true;setTimeout(()=>SG.load(id),0)}
- return `<h2>${esc(m.title)}</h2><p class="mu">${esc(m.intro)}</p><div class="tb" id="sg_t_${id}">${SG.tabs(id)}</div><div id="sg_b_${id}">${SG.body(id)}</div>`};
+ return `<h2 class="nx-h">${esc(m.title)}</h2><p class="mu nx-h">${esc(m.intro)}</p><div class="tb nx-tabs" id="sg_t_${id}">${SG.tabs(id)}</div><div id="sg_b_${id}">${SG.body(id)}</div>`};
 SG.tabs=id=>SG.mods[id].tabs.map(t=>`<button class="${SG.st[id].tab===t.id?'':'b2'}" onclick="SG.go('${id}','${t.id}')">${esc(t.label)}</button>`).join('');
 SG.go=(id,t)=>{const s=SG.st[id];s.tab=t;s.err='';s.ok='';SG.paint(id);SG.load(id)};
 SG.paint=id=>{const t=document.getElementById('sg_t_'+id),b=document.getElementById('sg_b_'+id);if(t)t.innerHTML=SG.tabs(id);if(b)b.innerHTML=SG.body(id)};

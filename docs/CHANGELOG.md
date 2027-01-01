@@ -1,6 +1,15 @@
 ## Foundation: second sign-in step enforced on the server
 - With `REQUIRE_MFA=1`, all four gateways refuse a person with a verified authenticator unless the token carries `aal2`. Off by default. Tested on the test database with a stand-in factors table only.
 
+
+## Launcher and module navigation (Odoo-style architecture)
+- New `js/13-navigation.js`: Home is an application launcher in two columns (Core business / Operations & support). Clicking a module opens its own menu page with a navy module bar, dropdown menu groups (open on click; hover only highlights), a breadcrumb and one workspace at a time. Nothing else is drawn until a destination is picked.
+- One reusable architecture for every module. Menus are declared once (`MENUS`) and map to the existing screens; every server tab not named in a group is swept into "Other" so nothing becomes unreachable. Purchases, Inventory and Accounting have their inner tabs regrouped; older tools sit under "Other tools".
+- Routes `#/module/item` (for example `#/po/prf-rf`); browser Back, Forward and direct addresses work. Breadcrumb parents are links.
+- Global search box finds menus and modules as well as products. Administrators can arrange which column each module sits in, or hide it, under "Arrange columns" (stored in app settings). Role visibility still uses `can('v:module')`; the server still decides every action.
+- Old sidebar and tab strips are not drawn in this mode. Automated suites that drive the old tab buttons run with `navigator.webdriver` set and keep the old chrome unless the address has `?nav=new`. New page test: `tests/navigation_page_test.py` (added to the release gate).
+- Limits: Restaurant, Quality, Dashboard and other single-screen modules open directly (no menus); old Accounting/Sales/HR "other tools" screens keep their own internal buttons; no Purchases "Reporting" or "Configuration" menu because those pages do not exist yet.
+
 ## Reporting and AI extras
 - Reports: one list of reports with a chart and CSV download, saved reports, and daily, weekly or monthly emailed schedules (through the message queue; run with the saver's own permissions).
 - AI: a read-only assistant (the model sees only figures the asker may see, has no tools, 30 questions a day each) and an automation rule builder whose rules can only create tasks for people. The assistant needs an AI key on the server; not tried against the real service.
