@@ -26,7 +26,7 @@
    const h='<h3>Compare quotations: '+esc(c.no)+'</h3><div class="tw"><table><tr><th>Item</th>'+c.suppliers.map(s=>'<th>'+esc(s.name)+(s.expired?' (expired)':'')+'<br><small>lead '+(s.leadDays==null?'?':s.leadDays)+'d · '+esc(s.terms||'')+'</small></th>').join('')+'</tr>'
     +c.lines.map(l=>'<tr><td>'+esc(l.name)+' × '+l.q+'</td>'+c.suppliers.map(s=>{const x=s.lines[l.p];return '<td'+(x&&c.cheapestByLine[l.p]===s.vendorId?' style="background:#e6f6ea"':'')+'>'+(x?f(x.landedUnit)+' landed<br><small>net '+f(x.net)+' · tax '+f(x.tax)+' · total '+f(x.total)+'</small>':'–')+'</td>'}).join('')+'</tr>').join('')
     +'<tr><th>Total</th>'+c.suppliers.map(s=>'<th>'+f(s.totals.total)+'<br><small>freight '+f(s.totals.freight)+'</small></th>').join('')+'</tr></table></div><p class="mu">Green = cheapest landed cost per item.'+(c.cheapestWhole?' Cheapest full quote: '+esc(nm(c.cheapestWhole))+'.':'')+'</p><div class="tb"><button class="b2" onclick="closeM()">Close</button></div>';
-   modal(h,1)}catch(x){toast(x.message)}},
+   inl(h)}catch(x){toast(x.message)}},
  award=async r=>{try{const c=await API.get('/procurement/rfqs/'+e(r.id)+'/compare');if(!c.suppliers.length){toast('Record at least one quotation first.');return}
    SG.form('Award '+r.no,[{label:'Give the whole order to one supplier, or pick the cheapest per item',sel:[['','Cheapest supplier for each item']].concat(c.suppliers.map(s=>[s.vendorId,s.name]))},{label:'Reason (needed when a supplier is not the cheapest)'}],
     v=>SG.send('prf','/procurement/rfqs/'+e(r.id)+'/award',v[0]?{vendorId:v[0],reason:v[1]}:{awards:c.lines.filter(l=>c.cheapestByLine[l.p]).map(l=>({p:l.p,vendorId:c.cheapestByLine[l.p]})),reason:v[1]},'Purchase orders created as drafts.'))}catch(x){toast(x.message)}},

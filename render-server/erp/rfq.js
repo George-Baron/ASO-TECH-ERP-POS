@@ -23,7 +23,7 @@ export function makeRfq(pool, audit, procurement, inventory, getNotify) {
   const seeBranch = (user, b) => !user.branch || user.branch === 'ALL' || user.branch === b;
   const numberFor = async (db, user, branch, key, label) => {
     const b = (await q(`select data from records where coll = 'branches' and id = $1`, [branch], db)).rows[0]; const code = text(b && b.data && b.data.code, 10) || branch;
-    return (await q('select erp_next_number($1,$2,$3,$4,$5,$6) as n', [user.company, branch, key, '', `${label}-${code}-`, 4], db)).rows[0].n;
+    return (await q('select erp_next_number($1,$2,$3,$4,$5,$6) as n', [user.company, branch, key, '', `${label}-${code}-S`, 4], db)).rows[0].n;
   };
   const put = (db, coll, id, data, branch, user) => q(`insert into records(coll,id,data,u,branch_id,company_id) values ($1,$2,$3,$4,$5,$6)`, [coll, id, JSON.stringify(data), data.u, branch, user.company], db);
   const upd = (db, coll, id, data) => { data.u = Date.now(); return q(`update records set data = $2, u = $3 where coll = $4 and id = $1`, [id, JSON.stringify(data), data.u, coll], db); };

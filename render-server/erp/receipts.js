@@ -44,7 +44,7 @@ export function makeReceipts(pool, audit) {
           packs: (p.packs || []).map((k) => ({ n: k.n, name: k.name || '', barcode: k.barcode || '', mk: k.mk === '' || k.mk == null ? '' : Number(k.mk), price: Number(k.price) || 0 })) }); }
       if (!lines.length) throw E('PRO_NOTHING_OPEN', 'Everything on this order has already been received', 409);
       const code = text((await q(`select data from records where coll = 'branches' and id = $1`, [po.branchId], db)).rows[0]?.data.code, 10) || po.branchId;
-      const no = (await q('select erp_next_number($1,$2,$3,$4,$5,$6) as n', [user.company, po.branchId, 'RCT', '', `RCT-${code}-`, 4], db)).rows[0].n;
+      const no = (await q('select erp_next_number($1,$2,$3,$4,$5,$6) as n', [user.company, po.branchId, 'RCT', '', `RCT-${code}-S`, 4], db)).rows[0].n;
       const id = 'RC' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t = Date.now();
       const data = { id, no, poId: po.id, poNo: po.no, vendorId: po.vendorId, branchId: po.branchId, destKind: po.destKind || '', destName: po.destName || '', date: new Date().toISOString().slice(0, 10), t, by: user.id, byName: user.name || '', dn: '', note: '', lines, status: 'draft', u: t, history: [] };
       hist(data, user, 'Started'); await q(`insert into records(coll,id,data,u,branch_id,company_id) values ('rcts',$1,$2,$3,$4,$5)`, [id, JSON.stringify(data), t, po.branchId, user.company], db);

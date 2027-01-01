@@ -508,3 +508,5 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Purchase orders carry a destination (warehouse receiving bay or a named shop floor), validated on the server.
 - Receiving sheet: product details and barcode, received and rejected quantities, cost, markup for the piece and each pack; Received sends it to a manager; validating posts stock and pushes the new selling prices. Warehouse receipts never change prices.
 - Tests: receipts (server, 4), procurement_receipt_page_test (browser). Not done: phone camera scan on the sheet is the same text box (scanner Enter key); tested on a local test database only.
+- Purchases: sheets (new order, order detail, bill, return, vendor price, receiving sheet, quotation comparison) now open inside the page, above the list, instead of floating over it. Small prompts (reasons, RFQ and quotation entry forms) are still dialogs. Receiving sheet and RFQ numbers fixed (no double dash).
+- Forms and reason prompts in Purchases (RFQ, quotation, cancel and close reasons, validate confirmation) also open inside the page; no browser pop-ups remain there.

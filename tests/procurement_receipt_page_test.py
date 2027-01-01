@@ -61,7 +61,7 @@ try:
         pg.evaluate("()=>go('po')");pg.wait_for_timeout(800);pg.click('#psv_tabs >> text=Requisitions');pg.wait_for_timeout(1200)
         pg.click('button:text-is("Receiving sheets")');pg.wait_for_timeout(1200)
         pg.click('button:text-is("Open")');pg.wait_for_timeout(900);pg.screenshot(path='/tmp/rc_review.png')
-        pg.click('button:text-is("Validate and post")');pg.wait_for_timeout(2000)
+        pg.click('button:text-is("Validate and post")');pg.wait_for_timeout(600);pg.click('button:text-is("Post receipt")');pg.wait_for_timeout(2000)
         q1=psql("select coalesce(sum((data->>'q')::numeric),0) from records where coll='moves' and data->>'loc'='SHF'").stdout.strip()
         chk('stock landed on the shop floor',q1=='8',q1)
         pr=psql(f"select data->>'price' from records where coll='products' and id='{info['p']}'").stdout.strip();chk('new selling price is live',pr=='19.2',pr)
