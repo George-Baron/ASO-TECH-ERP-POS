@@ -9,6 +9,7 @@ import { makeIdentity } from './identity.js';
 import { makeDocuments } from './documents.js';
 import { makeInventory } from './inventory.js';
 import { makeProcurement } from './procurement.js';
+import { makeRfq } from './rfq.js';
 import { makeLedger } from './ledger.js';
 import { makeAccounting } from './accounting.js';
 import { makeSales } from './sales.js';
@@ -17,6 +18,7 @@ import { makeCrm } from './crm.js';
 import { makeHr } from './hr.js';
 import { makeHr2 } from './hr2.js';
 import { makeCrm2 } from './crm2.js';
+import { makeProducts2 } from './products2.js';
 import { makeProjects } from './projects.js';
 import { makeHelpdesk } from './helpdesk.js';
 import { makeHelpdesk2 } from './helpdesk2.js';
@@ -77,12 +79,14 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) 
   let notifyRef = null;
   const procurement = { ...makeProcurement(pool, audit, approvals, ledger), ...makeClaims(pool, audit, ledger, () => notifyRef), ...makeProcIO(pool, audit), ...makeSubcon(pool, audit, ledger) };
   const accounting = { ...makeAccounting(pool, audit, ledger), ...makeAccounting2(pool, audit, ledger), ...makeAccounting3(pool, audit, ledger) };
-  const products = makeProducts(pool, audit);
+  const products0 = makeProducts(pool, audit);
+  const products = { ...products0, ...makeProducts2(pool, audit, products0, (user, product, branch) => inventory.available(user, { product, branch })) };
   const sales = makeSales(pool, audit, approvals, ledger);
   const pos = makePos(pool, audit, ledger);
   const crm0 = makeCrm(pool, audit);
   const crm = { ...crm0, ...makeCrm2(pool, audit, crm0) };
   const hr0 = makeHr(pool, audit, ledger);
+  Object.assign(procurement, makeRfq(pool, audit, procurement, inventory, () => notifyRef));
   const hr = { ...hr0, ...makeHr2(pool, audit, hr0, () => notifyRef) };
   const projects = makeProjects(pool, audit);
   const helpdesk = { ...makeHelpdesk(pool, audit), ...makeHelpdesk2(pool, audit, () => notifyRef) };
@@ -207,6 +211,15 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         const R = svc.products; const P = Object.fromEntries(url.searchParams);
         if (r[1] === 'lookup' && m === 'GET') return J(200, await R.lookup(user, P.code));
         if (r[1] === 'categories' && m === 'GET') return J(200, await R.categories(user));
+        if (r[1] === 'scan' && m === 'GET') return J(200, await R.scan(user, P));
+        if (r[1] === 'barcode-check' && m === 'GET') return J(200, await R.barcodeCheck(user, P));
+        if (r[1] === 'barcode' && m === 'POST') return J(201, await R.barcodeGenerate(ctx, await body()));
+        if (r[1] === 'labels' && m === 'GET') return J(200, await R.labels(user, P));
+        if (r[1] && r[2] === 'register-code' && m === 'POST') return J(200, await R.registerCode(ctx, r[1], await body()));
+        if (r[1] && r[2] === 'duplicate' && m === 'POST') return J(201, await R.duplicate(ctx, r[1], await body()));
+        if (r[1] && r[2] === 'approve' && m === 'POST') return J(200, await R.approve(ctx, r[1]));
+        if (r[1] && r[2] === 'variants' && m === 'GET') return J(200, await R.variantList(user, r[1]));
+        if (r[1] && r[2] === 'variants' && m === 'POST') return J(201, await R.variants(ctx, r[1], await body()));
         if (!r[1] && m === 'GET') return J(200, await R.list(user, P));
         if (!r[1] && m === 'POST') return J(201, { ...(await R.create(ctx, await body())), request_id: requestId });
         if (r[1] && r[2] === 'price-history' && m === 'GET') return J(200, await R.priceHistory(user, r[1], P));
@@ -525,6 +538,20 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
           if (r[2] === 'best' && m === 'GET') return J(200, await V.priceBest(user, P));
           if (!r[2] && m === 'GET') return J(200, await V.priceList(user, P));
           if (!r[2] && m === 'POST') return J(200, await V.priceSave(ctx, await body()));
+        }
+        if (r[1] === 'requests' && r[2] === 'suggest' && m === 'GET') return J(200, await V.reqSuggest(user, P));
+        if (r[1] === 'requests' && r[2] === 'import' && m === 'POST') return J(200, await V.reqImport(ctx, await body()));
+        if (r[1] === 'requests' && !r[2] && m === 'POST') return J(201, await V.reqCreate(ctx, await body()));
+        if (r[1] === 'rfqs') {
+          if (!r[2] && m === 'GET') return J(200, await V.rfqList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await V.rfqCreate(ctx, await body()));
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.rfqGet(user, r[2]));
+          if (r[2] && r[3] === 'send' && m === 'POST') return J(200, await V.rfqSend(ctx, r[2]));
+          if (r[2] && r[3] === 'print' && m === 'GET') return J(200, await V.rfqPrint(user, r[2]));
+          if (r[2] && r[3] === 'quote' && m === 'POST') return J(200, await V.quoteSave(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'compare' && m === 'GET') return J(200, await V.rfqCompare(user, r[2]));
+          if (r[2] && r[3] === 'award' && m === 'POST') return J(201, await V.rfqAward(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.rfqCancel(ctx, r[2], await body()));
         }
         if (r[1] === 'requests' && !r[2] && m === 'GET') return J(200, await V.requestList(user, P));
         if (r[1] === 'requests' && r[2] && r[3] === 'decide' && m === 'POST') return J(200, await V.requestDecide(ctx, r[2], await body()));

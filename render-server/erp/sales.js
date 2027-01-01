@@ -56,7 +56,7 @@ export function makeSales(pool, audit, approvals, ledger) {
       const pid = text(l.p || l.product, 120); const prod = (await q(`select data from records where coll = 'products' and id = $1 and company_id = $2`, [pid, user.company], db)).rows[0];
       if (!prod || prod.data.del) throw E('SAL_NO_PRODUCT', `Product ${pid || '(none)'} does not exist`, 422);
       const pd = { ...prod.data, id: pid };
-      if (pd.archived || pd.hidden) throw E('SAL_ARCHIVED', `${pd.name} is archived and cannot be sold`, 422);
+      if (pd.archived || pd.hidden || ['inactive', 'archived'].includes(pd.status)) throw E('SAL_ARCHIVED', `${pd.name} is archived and cannot be sold`, 422);
       const qty = num(l.q); if (!(qty > 0 && qty <= 1e9)) throw E('SAL_BAD_QTY', `${pd.name}: quantity must be more than zero`, 422);
       if (seen.has(pid)) throw E('SAL_DUP_LINE', `${pd.name} is on the document twice; combine the lines`, 422); seen.add(pid);
       const d = l.d == null || l.d === '' ? 0 : num(l.d); if (!(d >= 0 && d <= 100)) throw E('ERP_BAD_INPUT', `${pd.name}: discount must be between 0 and 100`, 422);
@@ -68,6 +68,7 @@ export function makeSales(pool, audit, approvals, ledger) {
         if (!text(l.priceReason, 200)) throw E('SAL_PRICE_REASON', `${pd.name}: give a reason for the changed price`, 422);
         price = r2(np); rule = 'manual';
       }
+      if (Number(pd.minSell) > 0 && price * (1 - (d || 0) / 100) < Number(pd.minSell) - 0.0001 && user.role !== 'admin') throw E('SAL_BELOW_MIN', `${pd.name}: this is below the lowest allowed selling price (${pd.minSell}). Only an administrator can sell below it.`, 403);
       const tr = pd.tax != null ? Number(pd.tax) : Number(st.taxRate) || 0;
       out.push({ p: pid, q: r3(qty), price, d, tr, ...(rule ? { rule } : {}), ...(opts.cost ? { cost: Number(pd.cost) || 0 } : {}) });
     }

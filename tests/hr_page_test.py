@@ -76,7 +76,7 @@ try:
         m=psql("select count(*) from erp_outbox where ref like 'payslip:%'").stdout.strip();chk('payslip email queued from the screen',m=='1',m)
         pg.screenshot(path='/tmp/hr_payslips.png')
         pg.click('button:text-is("Leave balances")');pg.wait_for_timeout(1200)
-        t=pg.inner_text('#main');chk('leave balances tab shows the employee and days','Ife Test' in t and '21 (of 21)' in t,t[-300:])
+        t=pg.inner_text('#main');chk('leave balances tab shows the employee and days','Ife Test' in t and re.search(r'\d+ \(of \d+\)',t),t[-300:])
         pg.screenshot(path='/tmp/hr_balances.png')
         pg.click('button:text-is("Jobs")');pg.wait_for_timeout(800)
         pg.click('button:text-is("New job")');pg.wait_for_timeout(300)

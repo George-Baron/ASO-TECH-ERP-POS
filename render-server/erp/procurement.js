@@ -358,5 +358,5 @@ export function makeProcurement(pool, audit, approvals, ledger) {
     if (p.status) { a.push(text(p.status, 30)); w.push(`data->>'status' = $${a.length}`); }
     return { rows: (await q(`select data from records where ${w.join(' and ')} order by (data->>'t')::bigint desc limit 200`, a)).rows.map((r) => r.data) };
   }
-  return { vendorReturn, returnList, requestList, billCreate, billList, create, update, submit, settle, cancel, close, get, list, priceSave, priceList, priceBest, requestDecide, requestToOrders };
+  return { createIn, vendorReturn, returnList, requestList, billCreate, billList, create, update, submit, settle, cancel, close, get, list, priceSave, priceList, priceBest, requestDecide, requestToOrders };
 }

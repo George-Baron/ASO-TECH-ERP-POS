@@ -68,3 +68,6 @@ For each module the migration will add: existing business logic summary, preserv
 - Procurement leftovers built (local tests only): vendor claims, vendor price import, CSV export, email and print of purchase orders. Not covered: PDF attachments (print view only), supplier portal replies.
 - Sales leftover built: email and print of quotations.
 - Warehouse and Manufacturing leftovers built (local tests only): routing editor, planning lines, quality plan form, subcontracting. Not yet built: scan flows for warehouse tasks on phones.
+
+### Update: Procurement and Products (requisition to RFQ to award)
+Requisitions, RFQs, quotations, comparison and award now run on the server (`erp/rfq.js`); product master and barcode tools in `erp/products2.js`. Receiving, quality, bills and 3-way match were already server-side and are unchanged. Local test database only.

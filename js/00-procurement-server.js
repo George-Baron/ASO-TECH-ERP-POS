@@ -1,7 +1,7 @@
 /* Purchases: purchase orders, vendor bills with 3-way match, vendor prices and purchase requests.
    Totals, numbers, approval and matching are decided on the server. This page sends requests and shows the answers. */
 let PSV={tab:'po',data:{},err:'',busy:false,filter:''};
-const PSV_TABS=[['po','Purchase orders'],['bill','Vendor bills'],['ret','Returns to vendor'],['vp','Vendor prices'],['rq','Requests'],['cl','Claims, subcontracting & import']];
+const PSV_TABS=[['po','Purchase orders'],['bill','Vendor bills'],['ret','Returns to vendor'],['vp','Vendor prices'],['rq','Requests'],['cl','Claims, subcontracting & import'],['prf','Requisitions, RFQs & product master']];
 const PSV_ST={draft:'Draft',awaiting:'Needs approval',confirmed:'Confirmed',partial:'Partly received',received:'Received',cancelled:'Cancelled'};
 const psvN=v=>v==null?'':(typeof v==='number'?(+v.toFixed(2)).toLocaleString():esc(String(v)));
 const psvV=id=>{try{const p=S.partners.find(x=>x.id===id);return p?p.name:id}catch(e){return id}};
@@ -22,9 +22,10 @@ async function psvLoad(tab){
 }
 function psvPaint(){const b=document.getElementById('psv_body');if(b)b.innerHTML=psvBody();const t=document.getElementById('psv_tabs');if(t)t.innerHTML=psvTabs()}
 function psvTabs(){return PSV_TABS.map(t=>`<button class="${PSV.tab===t[0]?'':'b2'}" onclick="psvTab('${t[0]}')">${t[1]}</button>`).join('')}
-function psvTab(t){PSV.tab=t;psvPaint();if(t!=='cl')psvLoad(t)}
+function psvTab(t){PSV.tab=t;psvPaint();if(t!=='cl'&&t!=='prf')psvLoad(t)}
 function psvBody(){
  if(PSV.tab==='cl')return window.pclPage?window.pclPage():'';
+ if(PSV.tab==='prf')return window.prfPage?window.prfPage():'';
  const err=PSV.err?`<p class="mu" role="alert" style="color:var(--red,#b42318)">${esc(PSV.err)}</p>`:'',D=PSV.data,busy=PSV.busy?'<p class="mu">Loading…</p>':'';
  if(PSV.tab==='po'){const a=D.po;return err+busy+`<div class="tb"><button onclick="psvNew()">New purchase order</button><select onchange="PSV.filter=this.value;psvLoad('po')"><option value="">All statuses</option>${Object.keys(PSV_ST).map(k=>`<option value="${k}"${PSV.filter===k?' selected':''}>${PSV_ST[k]}</option>`).join('')}</select></div>`+(a?psvTable(a.rows,[['no','Order'],['date','Date'],['vendorId','Vendor',r=>esc(psvV(r.vendorId))],['lines','Lines'],['total','Total'],['status','Status',r=>esc(PSV_ST[r.status]||r.status)],['id','',r=>`<button class="b2" onclick="psvOpen('${esc(r.id)}')">Open</button>`]]):'')}
  if(PSV.tab==='bill'){const a=D.bill;return err+busy+(a?psvTable(a.rows,[['no','Bill'],['date','Date'],['vendorId','Vendor',r=>esc(psvV(r.vendorId))],['vref','Vendor invoice'],['total','Total'],['variance','Price variance'],['match','Match']]):'')}

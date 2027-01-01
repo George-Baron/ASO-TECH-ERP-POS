@@ -212,3 +212,12 @@ test('online-store orders: confirm makes a delivery order with the web prices; p
   const x = await call('POST', SA + '/web/' + id2 + '/cancel', 'sales'); assert.equal(x.status, 200); assert.equal((await sql(`select stock from public.web_products where id='P2'`)).rows[0].stock, '9');
   assert.equal((await call('POST', SA + '/web/' + id2 + '/cancel', 'sales')).status, 409);
 });
+test('lowest selling price and inactive products are enforced', async () => {
+  await sql(`update records set data = data || '{"minSell": 95}' where coll = 'products' and id = 'P1'`);
+  const low = await mkQ('mgr', [{ p: 'P1', q: 1, d: 10 }]); assert.equal(low.status, 403); assert.equal(low.body.code, 'SAL_BELOW_MIN');
+  assert.equal((await mkQ('admin', [{ p: 'P1', q: 1, d: 10 }])).status, 201);
+  assert.equal((await mkQ('mgr', [{ p: 'P1', q: 1, d: 2 }])).status, 201);
+  await sql(`update records set data = data || '{"status": "inactive"}' where coll = 'products' and id = 'P1'`);
+  assert.equal((await mkQ('mgr', [{ p: 'P1', q: 1 }])).body.code, 'SAL_ARCHIVED');
+  await sql(`update records set data = data - 'minSell' - 'status' where coll = 'products' and id = 'P1'`);
+});

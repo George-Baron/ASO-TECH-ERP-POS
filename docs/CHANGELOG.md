@@ -493,3 +493,9 @@ Audit correction first: the app already had a VAT return (date range or period, 
 - Manufacturing: routing editor (new routing, operations as one line per step, submit, approve, reject, new draft), planning lines for master schedules (edit, submit, approve, reject) and a quality plan form. All use the existing manufacturing server checks; no new database changes.
 - Subcontracting (`render-server/erp/subcon.js`, `/erp/v1/procurement/subcontracts`): draft, send components out of stock, receive finished goods (partial allowed) at component cost plus fee, fee booked dr 1200 cr 2100, close returns unused components in proportion, cancel a draft. Screen: Purchases, Claims, subcontracting & import, Subcontracting.
 - Tests: `subcon.test.mjs` (3); extended `tests/warehouse_mfg_page_test.py` and `tests/procurement_extras_page_test.py`.
+
+## Product master, barcode scanning, requisitions and RFQs
+- Server: full product master, supplier codes, units, variants, duplicate, approval, barcode check/generate/register, context-aware scan, labels, minimum selling price.
+- Server: requisitions by barcode with reorder suggestions and import check; multi-supplier RFQs; quotations; landed-cost comparison; award into purchase orders with audit and reason for off-cheapest choices.
+- Screen: Purchases, "Requisitions, RFQs & product master". Tests: products_master, rfq, procurement_rfq_page_test.
+- Not built: QR label drawing (labels use Code 128), PDF RFQ attachments (print view only). Not tested on live services.

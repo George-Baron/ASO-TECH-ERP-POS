@@ -2,6 +2,7 @@
 // this service is the validated, audited, conflict-safe writer, and keeps a permanent price history.
 import crypto from 'node:crypto';
 import { WmsError } from '../wms/errors.js';
+import { applyMaster } from './products2.js';
 const E = (c, m, s = 400) => new WmsError(c, m, s);
 const text = (v, n) => (v == null ? '' : String(v).trim().slice(0, n));
 const num = (v) => { if (v === '' || v == null) return NaN; const n = Number(v); return Number.isFinite(n) ? n : NaN; };
@@ -52,6 +53,7 @@ export function makeProducts(pool, audit) {
     // markup is authoritative when there is a cost: the server computes the selling price, the browser's number is not trusted
     if (d.mk !== undefined && d.mk !== '' && d.cost > 0) d.price = mkPrice(d.cost, 1, d.mk);
     if (d.packs) d.packs = d.packs.map((k) => (k.mk !== '' && d.cost > 0 ? { ...k, price: mkPrice(d.cost, k.n, k.mk) } : k));
+    await applyMaster(q, db, user, input, d);
     // SKU unique among live products of this company
     const dup = (await q(`select id from records where coll = 'products' and lower(data->>'sku') = lower($1) and not coalesce((data->>'del')::boolean,false) and ($2::text is null or id <> $2) and company_id = $3 limit 1`, [d.sku, current ? current.id : null, user.company], db)).rows[0];
     if (dup) throw E('ERP_DUPLICATE_SKU', `The SKU ${d.sku} already belongs to another product`, 409);
@@ -80,7 +82,7 @@ export function makeProducts(pool, audit) {
       const { d, warn } = await sanitize(db, user, b, null);
       const id = text(b.id, 80) || ('PR_' + (user.branch && user.branch !== 'ALL' ? user.branch : 'S') + '_' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'));
       if ((await q('select 1 from records where coll = $1 and id = $2', ['products', id], db)).rowCount) throw E('ERP_DUPLICATE_ID', 'A product with this id exists', 409);
-      const stamp = Date.now(); d.u = stamp;
+      const stamp = Date.now(); d.u = stamp; d.createdBy = user.name || ''; d.createdById = user.id; d.created = new Date(stamp).toISOString(); d.modified = d.created; if (!d.status) d.status = 'active'; if (!d.ptype) d.ptype = 'stockable';
       await q(`insert into records(coll,id,data,u,company_id) values ('products',$1,$2,$3,$4)`, [id, JSON.stringify(d), stamp, user.company], db);
       await history(db, ctx, id, null, d, 'Created');
       await audit(ctx, { module: 'inventory', entity: 'product', record: id, action: 'create', after: { sku: d.sku, name: d.name, cost: d.cost, price: d.price }, branch: user.branch }, db);
@@ -94,7 +96,7 @@ export function makeProducts(pool, audit) {
       if (!cur || cur.data.del) throw E('ERP_NOT_FOUND', 'Product not found', 404);
       if (b.expected_u != null && Number(b.expected_u) !== Number(cur.data.u || cur.u)) throw E('ERP_CONFLICT', 'Someone else changed this product. Reload it and try again.', 409);
       const before = { ...cur.data, id }; const { d, warn } = await sanitize(db, user, b, before);
-      const stamp = Math.max(Date.now(), Number(cur.data.u || 0) + 1); d.u = stamp;
+      const stamp = Math.max(Date.now(), Number(cur.data.u || 0) + 1); d.u = stamp; d.modified = new Date(stamp).toISOString();
       await q(`update records set data = $2, u = $3 where coll = 'products' and id = $1`, [id, JSON.stringify(d), stamp], db);
       const changes = await history(db, ctx, id, before, d, text(b.reason, 300) || null);
       await audit(ctx, { module: 'inventory', entity: 'product', record: id, action: 'update', before: { sku: before.sku, name: before.name, cost: before.cost, price: before.price }, after: { sku: d.sku, name: d.name, cost: d.cost, price: d.price, price_changes: changes }, branch: user.branch, reason: text(b.reason, 300) || null }, db);
@@ -122,6 +124,8 @@ export function makeProducts(pool, audit) {
     const w = [`coll = 'products'`, 'company_id = $1', `not coalesce((data->>'del')::boolean,false)`], a = [user.company];
     if (p.q) { a.push('%' + text(p.q, 80).toLowerCase() + '%'); w.push(`(lower(data->>'name') like $${a.length} or lower(data->>'sku') like $${a.length} or lower(coalesce(data->>'barcode','')) like $${a.length})`); }
     if (p.category) { a.push(text(p.category, 80)); w.push(`data->>'category' = $${a.length}`); }
+    for (const k of ['brand', 'ptype', 'manufacturer']) if (p[k]) { a.push(text(p[k], 80)); w.push(`data->>'${k}' = $${a.length}`); }
+    if (p.status) { a.push(text(p.status, 20)); w.push(`coalesce(data->>'status','active') = $${a.length}`); } else if (p.archived !== '1') w.push(`coalesce(data->>'status','active') <> 'archived'`);
     const total = (await q(`select count(*)::int c from records where ${w.join(' and ')}`, a)).rows[0].c;
     a.push(lim, off);
     const { rows } = await q(`select id, data from records where ${w.join(' and ')} order by lower(data->>'name'), id limit $${a.length - 1} offset $${a.length}`, a);
