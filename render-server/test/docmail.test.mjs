@@ -24,6 +24,7 @@ const call = (method, path, who, body) => new Promise((res, rej) => {
 test.after(async () => { srv.close(); await pool.end(); });
 await rec('branches', 'B1', { name: 'Main', code: 'MAIN', kind: 'warehouse' }); await rec('branches', 'B2', { name: 'Shop 2', code: 'S2', kind: 'shop' });
 await rec('locations', 'DSP1', { name: 'DISPATCH', type: 'dispatch', branchId: 'B1' });
+await rec('locations', 'RCV1', { name: 'RCV1', type: 'receiving', branchId: 'B1' });
 for (const [id, nm] of [['1100','Receivables'],['4000','Sales'],['4030','Delivery income'],['2200','Output tax'],['5000','Cost of sales'],['1200','Inventory'],['1000','Cash'],['1010','Bank'],['6020','Salaries']]) await rec('accounts', id, { name: nm, type: id[0] === '1' ? 'asset' : id[0] === '2' ? 'liability' : id[0] === '4' ? 'income' : 'expense' });
 await rec('_settings', 'main', { taxRate: 10 }); await rec('partners', 'C1', { name: 'Big Customer', type: 'customer', address: '12 Marina' }); await rec('products', 'P1', { name: 'Rice', sku: 'P1', cost: 60, price: 100 });
 await rec('partners', 'V1', { name: 'Supplier One', type: 'vendor', email: 'sup@x.test' }); await rec('partners', 'C2', { name: 'No Mail Customer', type: 'customer' });

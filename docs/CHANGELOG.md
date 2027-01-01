@@ -503,3 +503,8 @@ Audit correction first: the app already had a VAT return (date range or period, 
 ## Warehouse scan work (phones and handheld scanners)
 - Warehouse, new tab "Scan work": pick, put away, replenish and count, one task at a time. Each bin and product is scanned (scanner Enter key or camera where the browser supports it) and resolved by the warehouse server; wrong bin or wrong product is refused with a plain message; each confirmation carries its own idempotency key.
 - Tested in a real browser against a real gateway: put-away, count and replenishment (including refusals). Picking uses the same screen code but has no browser test yet. No offline queue in this screen (the server batch endpoint exists); tested on a test database only, not on real phones.
+
+## Two purchase routes and receiving sheets
+- Purchase orders carry a destination (warehouse receiving bay or a named shop floor), validated on the server.
+- Receiving sheet: product details and barcode, received and rejected quantities, cost, markup for the piece and each pack; Received sends it to a manager; validating posts stock and pushes the new selling prices. Warehouse receipts never change prices.
+- Tests: receipts (server, 4), procurement_receipt_page_test (browser). Not done: phone camera scan on the sheet is the same text box (scanner Enter key); tested on a local test database only.

@@ -10,6 +10,7 @@ import { makeDocuments } from './documents.js';
 import { makeInventory } from './inventory.js';
 import { makeProcurement } from './procurement.js';
 import { makeRfq } from './rfq.js';
+import { makeReceipts } from './receipts.js';
 import { makeLedger } from './ledger.js';
 import { makeAccounting } from './accounting.js';
 import { makeSales } from './sales.js';
@@ -86,6 +87,7 @@ export function makeErp(pool, env = process.env, fetchImpl = fetch, hooks = {}) 
   const crm0 = makeCrm(pool, audit);
   const crm = { ...crm0, ...makeCrm2(pool, audit, crm0) };
   const hr0 = makeHr(pool, audit, ledger);
+  Object.assign(procurement, makeReceipts(pool, audit));
   Object.assign(procurement, makeRfq(pool, audit, procurement, inventory, () => notifyRef));
   const hr = { ...hr0, ...makeHr2(pool, audit, hr0, () => notifyRef) };
   const projects = makeProjects(pool, audit);
@@ -542,6 +544,16 @@ export function mountErp({ pool, env, readBody, verify, fetchImpl, erp }) {
         if (r[1] === 'requests' && r[2] === 'suggest' && m === 'GET') return J(200, await V.reqSuggest(user, P));
         if (r[1] === 'requests' && r[2] === 'import' && m === 'POST') return J(200, await V.reqImport(ctx, await body()));
         if (r[1] === 'requests' && !r[2] && m === 'POST') return J(201, await V.reqCreate(ctx, await body()));
+        if (r[1] === 'receipts') {
+          if (!r[2] && m === 'GET') return J(200, await V.rctList(user, P));
+          if (!r[2] && m === 'POST') return J(201, await V.rctStart(ctx, await body()));
+          if (r[2] && !r[3] && m === 'GET') return J(200, await V.rctGet(user, r[2]));
+          if (r[2] && r[3] === 'save' && m === 'POST') return J(200, await V.rctFill(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'submit' && m === 'POST') return J(200, await V.rctSubmit(ctx, r[2]));
+          if (r[2] && r[3] === 'validate' && m === 'POST') return J(200, await V.rctValidate(ctx, r[2]));
+          if (r[2] && r[3] === 'send-back' && m === 'POST') return J(200, await V.rctSendBack(ctx, r[2], await body()));
+          if (r[2] && r[3] === 'cancel' && m === 'POST') return J(200, await V.rctCancel(ctx, r[2], await body()));
+        }
         if (r[1] === 'rfqs') {
           if (!r[2] && m === 'GET') return J(200, await V.rfqList(user, P));
           if (!r[2] && m === 'POST') return J(201, await V.rfqCreate(ctx, await body()));

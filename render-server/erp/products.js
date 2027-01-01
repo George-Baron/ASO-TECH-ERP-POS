@@ -7,7 +7,7 @@ const E = (c, m, s = 400) => new WmsError(c, m, s);
 const text = (v, n) => (v == null ? '' : String(v).trim().slice(0, n));
 const num = (v) => { if (v === '' || v == null) return NaN; const n = Number(v); return Number.isFinite(n) ? n : NaN; };
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const mkPrice = (cost, n, mk) => r2(cost * n * (1 + mk / 100));        // same rule as the Pricing screen
+export const mkPrice = (cost, n, mk) => r2(cost * n * (1 + mk / 100));        // same rule as the Pricing screen
 const EDIT_ROLES = ['admin', 'manager', 'purchasing'];
 const VIEW_ROLES = ['admin', 'manager', 'purchasing', 'warehouse', 'sales', 'accounts'];
 const TRACK = ['', 'lot', 'serial'];

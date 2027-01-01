@@ -20,6 +20,7 @@ const call = (method, path, who, body) => new Promise((res, rej) => {
   rq.on('error', rej); if (body) rq.write(JSON.stringify(body)); rq.end();
 });
 test.after(async () => { srv.close(); await pool.end(); });
+await sql(`insert into records(coll,id,data,u,company_id) values ('branches','B1','{"name":"Main","code":"MAIN","kind":"warehouse"}',1,'MAIN'),('locations','RCV1','{"name":"Recv","type":"receiving","branchId":"B1"}',1,'MAIN') on conflict do nothing`);
 const R = '/erp/v1/procurement';
 await sql(`insert into records(coll,id,data,u,company_id) values ('partners','V1',$1,1,'MAIN'),('partners','V2',$2,1,'MAIN'),('partners','C1',$3,1,'MAIN')`, [JSON.stringify({ name: 'Vendor One', type: 'vendor', email: 'v1@x.test' }), JSON.stringify({ name: 'Vendor Two', type: 'vendor' }), JSON.stringify({ name: 'Cust', type: 'customer' })]);
 const mk = async (sku, bc, extra = {}) => (await call('POST', '/erp/v1/products', 'buyer', { sku, name: sku + ' item', barcode: bc, cost: 100, price: 150, reorder: 10, ...extra })).body.product;

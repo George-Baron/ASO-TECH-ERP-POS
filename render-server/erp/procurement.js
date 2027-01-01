@@ -69,13 +69,23 @@ export function makeProcurement(pool, audit, approvals, ledger) {
   const save = (db, id, data, stamp) => q(`update records set data = $2, u = $3 where coll = 'po' and id = $1`, [id, JSON.stringify(data), stamp], db);
   const stampNow = () => Date.now();
 
+  // where the goods will land: a warehouse branch receives into its receiving bay, a shop branch straight onto its shop floor
+  async function destOf(db, user, branch, want) {
+    const br = (await q(`select data from records where coll = 'branches' and id = $1 and company_id = $2`, [branch, user.company], db)).rows[0];
+    const kind = br && br.data.kind === 'warehouse' ? 'warehouse' : 'shop';
+    if (want && want !== kind) throw E('PRO_DEST_KIND', `${(br && br.data.name) || branch} is a ${kind === 'shop' ? 'shop' : 'warehouse'}, not a ${want === 'shop' ? 'shop floor' : 'warehouse'}. Choose the right destination.`, 422);
+    const loc = (await q(`select id, data->>'name' as name from records where coll = 'locations' and company_id = $1 and data->>'branchId' = $2 and data->>'type' = $3 and not coalesce((data->>'del')::boolean,false) order by id limit 1`, [user.company, branch, kind === 'shop' ? 'shop' : 'receiving'], db)).rows[0];
+    if (!loc) throw E('PRO_DEST_NONE', kind === 'shop' ? 'This shop has no shop-floor location yet. Create one first.' : 'This warehouse has no receiving bay yet. Create one first.', 422);
+    return { destKind: kind, destLoc: loc.id, destName: loc.name };
+  }
   async function createIn(ctx, db, b) {
     const user = ctx.user;
     const branch = branchOf(user, b.branch); const vendor = text(b.vendorId || b.vendor, 120); await vendorOk(db, user, vendor);
     const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : new Date().toISOString().slice(0, 10);
     const lines = await cleanLines(db, user, vendor, b.lines, date);
     const id = 'PO' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), stamp = stampNow(), no = await numberFor(user, branch);
-    const data = { id, no, branchId: branch, date, t: stamp, vendorId: vendor, x: {}, lines, status: 'draft', u: stamp, by: user.id, byName: user.name || '', extRef: text(b.extRef, 80), note: text(b.note, 500) };
+    const dest = await destOf(db, user, branch, text(b.destKind, 10));
+    const data = { id, no, branchId: branch, ...dest, date, t: stamp, vendorId: vendor, x: {}, lines, status: 'draft', u: stamp, by: user.id, byName: user.name || '', extRef: text(b.extRef, 80), note: text(b.note, 500) };
     await q(`insert into records(coll,id,data,u,branch_id,company_id) values ('po',$1,$2,$3,$4,$5)`, [id, JSON.stringify(data), stamp, branch, user.company], db);
     await audit(ctx, { module: 'procurement', entity: 'po', record: id, action: 'create', after: { no, vendor, total: poTotal(lines), lines: lines.length }, branch }, db);
     return { order: { ...data, total: poTotal(lines) } };
